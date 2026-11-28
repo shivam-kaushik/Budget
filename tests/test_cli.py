@@ -1,0 +1,254 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+from factories import CANARIES, FakeTxn, amex_csv
+
+import budget.cli
+import budget.pipeline
+from budget.categorize.rules import load_user_rules
+from budget.cli import main
+from budget.models import Category
+from budget.privacy.scrub import ScrubResult
+from budget.store.db import connect, fetch_txns
+
+TXNS = [
+    FakeTxn(date(2026, 2, 1), "LOBLAWS", 10000, None),
+    FakeTxn(date(2026, 3, 1), "LOBLAWS", 12000, None),
+    FakeTxn(date(2026, 3, 2), "ZZQX THING", 1200, None),
+    FakeTxn(date(2026, 3, 3), "ZZQX THING", 300, None),
+    FakeTxn(date(2026, 3, 4), "QQWW OTHER", 500, None),
+]
+
+
+@pytest.fixture
+def conf(tmp_path: Path) -> Path:
+    p = tmp_path / "budget.toml"
+    p.write_text(f'owner_names = ["{CANARIES["name"]}"]\n')
+    return p
+
+
+@pytest.fixture
+def stmt(tmp_path: Path) -> Path:
+    p = tmp_path / "s.csv"
+    p.write_bytes(amex_csv(TXNS))
+    return p
+
+
+def run(conf: Path, *args: str) -> int:
+    return main(["--config", str(conf), *args])
+
+
+def test_import_success_output_exact(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(conf, "import", str(stmt)) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert (
+        lines[0] == "amex_ca: 6 added, 0 duplicates, 0 pending skipped, 3 uncategorized"
+    )
+    assert any(ln.startswith("  row ") and "[removed: " in ln for ln in lines)
+    assert lines[-1] == "You can now delete the original statement file(s)."
+    assert CANARIES["card"] not in out
+
+
+def test_import_prints_overlap_warning(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(conf, "import", str(stmt))
+    capsys.readouterr()
+    assert run(conf, "import", str(stmt)) == 0
+    out = capsys.readouterr().out
+    assert (
+        "warning: amex_ca already has transactions in this date range "
+        "(possible CSV+OFX double import)"
+    ) in out
+    assert "0 added, 6 duplicates" in out
+
+
+def test_import_privacy_abort_exit_2_no_value_printed(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def identity(desc: str, names: object) -> ScrubResult:
+        return ScrubResult(desc.upper(), frozenset())
+
+    monkeypatch.setattr(budget.pipeline, "scrub", identity)
+    other = stmt.with_name("t.csv")
+    other.write_bytes(stmt.read_bytes())
+    assert run(conf, "import", str(stmt), str(other)) == 2
+    cap = capsys.readouterr()
+    assert cap.err.startswith("privacy abort: PII detected in row ")
+    assert "t.csv" not in cap.out + cap.err
+    for v in CANARIES.values():
+        assert v not in cap.out + cap.err
+    assert "You can now delete" not in cap.out
+
+
+def test_import_unknown_format_exit_1(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "bad.csv"
+    bad.write_bytes(b"nothing,useful\n1,2\n")
+    assert run(conf, "import", str(bad)) == 1
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_import_missing_config_exit_1(
+    tmp_path: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(tmp_path / "nope.toml", "import", str(stmt)) == 1
+    assert capsys.readouterr().err == "error: config file not found\n"
+
+
+def test_import_missing_file_exit_1(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "gone.csv"
+    assert run(conf, "import", str(missing)) == 1
+    assert capsys.readouterr().err == f"error: cannot read {missing}\n"
+
+
+def test_import_unexpected_exception_leaks_nothing(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*a: object, **k: object) -> None:
+        raise RuntimeError(CANARIES["card"])
+
+    monkeypatch.setattr(budget.cli, "import_bytes", boom)
+    assert run(conf, "import", str(stmt)) == 1
+    cap = capsys.readouterr()
+    assert cap.err == "error: unexpected failure\n"
+    assert cap.out == ""
+
+
+def _seed(conf: Path, stmt: Path) -> None:
+    run(conf, "import", str(stmt))
+
+
+def test_review_assigns_and_persists_rule(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    answers = iter(["1", "q"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    assert run(conf, "review") == 0
+    out = capsys.readouterr().out
+    assert "ZZQX THING (2x)" in out
+    assert "  1. Groceries" in out
+    assert "Uncategorized" not in out.split("\n", 1)[1]
+    assert "ZZQX THING -> Groceries (2 updated)" in out
+    root = conf.parent
+    assert load_user_rules(root / "data/rules.json")["ZZQX THING"] == Category.GROCERIES
+    conn = connect(root / "data/budget.db")
+    assert sum(t.category == Category.GROCERIES for t in fetch_txns(conn)) == 4
+
+
+def test_review_skip_and_quit(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    answers = iter(["s", "s", "s"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    assert run(conf, "review") == 0
+    assert "->" not in capsys.readouterr().out
+
+
+def test_review_invalid_input_reprompts_and_eof_quits(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    answers = iter(["zzz", "0", "99"])
+
+    def fake(prompt: str = "") -> str:
+        try:
+            return next(answers)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", fake)
+    assert run(conf, "review") == 0
+    out = capsys.readouterr().out
+    assert out.count("ZZQX THING (2x)") == 1
+    assert "->" not in out
+
+
+def test_review_nothing(conf: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(conf, "review") == 0
+    assert capsys.readouterr().out == "Nothing to review.\n"
+
+
+def test_summary_default_latest_month(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    assert run(conf, "summary") == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Spending for 2026-03\n")
+    assert f"  {'Groceries':<14}$120.00\n" in out
+    assert f"  {'Uncategorized':<14}$20.00\n" in out
+    assert f"  {'Total':<14}$140.00\n" in out
+
+
+def test_summary_explicit_month(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    assert run(conf, "summary", "--month", "2026-02") == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Spending for 2026-02\n")
+    assert f"  {'Total':<14}$100.00" in out
+    assert "Uncategorized" not in out
+
+
+def test_summary_prints_insights(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [FakeTxn(date(2026, m, 5), "NETFLIX", 1500, None) for m in (1, 2, 3)]
+    p = tmp_path / "r.csv"
+    p.write_bytes(amex_csv(rows))
+    run(conf, "import", str(p))
+    capsys.readouterr()
+    assert run(conf, "summary") == 0
+    out = capsys.readouterr().out
+    assert "\n\nYou have 1 recurring charges" in out
+
+
+def test_summary_empty_db(conf: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(conf, "summary") == 0
+    assert capsys.readouterr().out == "No transactions yet. Run: budget import FILE\n"
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-1", "x", "2026-00"])
+def test_summary_bad_month_format_exit_1(
+    conf: Path, month: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(conf, "summary", "--month", month) == 1
+    assert capsys.readouterr().err == "error: month must be YYYY-MM\n"
+
+
+def test_no_args_prints_help_exit_1(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 1
+    cap = capsys.readouterr()
+    assert "usage:" in cap.err
+    assert cap.out == ""

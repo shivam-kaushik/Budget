@@ -1,0 +1,145 @@
+"""`budget` CLI. Errors print only str(e): frames can hold statement rows (P5)."""
+
+import argparse
+import re
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from budget.analytics import compare_to_baseline, to_frame
+from budget.categorize.rules import save_user_rule
+from budget.config import Config, ConfigError, load_config
+from budget.insights import build_insights
+from budget.models import Category
+from budget.money import fmt_cents
+from budget.parsers.errors import ParseError, UnknownFormatError
+from budget.pipeline import import_bytes
+from budget.privacy.guard import PiiLeakError
+from budget.store.db import (
+    connect,
+    fetch_txns,
+    set_category,
+    uncategorized_merchants,
+)
+
+_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_CATS = [c for c in Category if c is not Category.UNCATEGORIZED]
+
+
+class _UserError(Exception):
+    """Message is safe to print; exit code 1."""
+
+
+def _import(cfg: Config, args: argparse.Namespace) -> int:
+    conn = connect(cfg.db_path)
+    for name in args.files:
+        try:
+            data = Path(name).read_bytes()
+        except OSError:
+            raise _UserError(f"cannot read {name}") from None
+        r = import_bytes(data, conn, cfg)
+        print(
+            f"{r.source}: {r.added} added, {r.skipped_duplicates} duplicates, "
+            f"{r.skipped_pending} pending skipped, {r.uncategorized} uncategorized"
+        )
+        if r.overlap:
+            print(
+                f"warning: {r.source} already has transactions in this date range "
+                "(possible CSV+OFX double import)"
+            )
+        for c in r.changes:
+            kinds = ", ".join(sorted(c.removed))
+            print(f"  row {c.row_number}: {c.cleaned}  [removed: {kinds}]")
+    print("You can now delete the original statement file(s).")
+    return 0
+
+
+def _ask() -> str:
+    try:
+        return input("> ").strip().lower()
+    except EOFError:
+        return "q"
+
+
+def _review(cfg: Config, args: argparse.Namespace) -> int:
+    conn = connect(cfg.db_path)
+    queue = uncategorized_merchants(conn)
+    if not queue:
+        print("Nothing to review.")
+        return 0
+    for merchant, count in queue:
+        print(f"{merchant} ({count}x)")
+        for i, cat in enumerate(_CATS, 1):
+            print(f"  {i}. {cat.value}")
+        while True:
+            ans = _ask()
+            if ans == "q":
+                return 0
+            if ans == "s":
+                break
+            if ans.isdecimal() and 1 <= int(ans) <= len(_CATS):
+                cat = _CATS[int(ans) - 1]
+                n = set_category(conn, merchant, cat)
+                save_user_rule(cfg.rules_path, merchant, cat)
+                print(f"{merchant} -> {cat.value} ({n} updated)")
+                break
+    return 0
+
+
+def _summary(cfg: Config, args: argparse.Namespace) -> int:
+    if args.month is not None and not _MONTH.match(args.month):
+        raise _UserError("month must be YYYY-MM")
+    txns = fetch_txns(connect(cfg.db_path))
+    if not txns:
+        print("No transactions yet. Run: budget import FILE")
+        return 0
+    df = to_frame(txns)
+    month = args.month or str(df["month"].max())
+    print(f"Spending for {month}")
+    cmp = compare_to_baseline(df, month)
+    cmp = cmp[cmp["current_cents"] > 0]
+    for cat, cents in zip(cmp["category"], cmp["current_cents"], strict=True):
+        print(f"  {cat:<14}{fmt_cents(int(cents))}")
+    print(f"  {'Total':<14}{fmt_cents(int(cmp['current_cents'].sum()))}")
+    insights = build_insights(df, month)
+    if insights:
+        print()
+        for i in insights:
+            print(i.text)
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="budget")
+    p.add_argument("--config", type=Path, default=Path("budget.toml"))
+    sub = p.add_subparsers(dest="cmd")
+    sub.add_parser("import").add_argument("files", nargs="+")
+    sub.add_parser("review")
+    sub.add_parser("summary").add_argument("--month")
+    return p
+
+
+_COMMANDS: dict[str, Callable[[Config, argparse.Namespace], int]] = {
+    "import": _import,
+    "review": _review,
+    "summary": _summary,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.cmd is None:
+        parser.print_help(sys.stderr)
+        return 1
+    try:
+        return _COMMANDS[args.cmd](load_config(args.config), args)
+    except PiiLeakError as e:
+        print(f"privacy abort: {e}", file=sys.stderr)
+        return 2
+    except (_UserError, ParseError, UnknownFormatError, ConfigError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except Exception:  # never surface details: frames hold statement rows
+        print("error: unexpected failure", file=sys.stderr)
+        return 1
