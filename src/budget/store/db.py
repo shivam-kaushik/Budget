@@ -8,7 +8,7 @@ from budget.models import Category, CleanTxn
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS txns(
-  id TEXT PRIMARY KEY, source TEXT NOT NULL, date TEXT NOT NULL,
+  id TEXT NOT NULL PRIMARY KEY, source TEXT NOT NULL, date TEXT NOT NULL,
   description TEXT NOT NULL, merchant TEXT NOT NULL,
   amount_cents INTEGER NOT NULL, category TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_txns_source_date ON txns(source, date);
@@ -34,7 +34,8 @@ def insert_txns(conn: sqlite3.Connection, txns: Sequence[CleanTxn]) -> tuple[int
     with conn:  # one transaction: any exception rolls back everything
         for t in txns:
             added += conn.execute(
-                "INSERT OR IGNORE INTO txns VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO txns (id, source, date, description, merchant, amount_cents, category)"
+                " VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
                 (
                     t.id,
                     t.source,

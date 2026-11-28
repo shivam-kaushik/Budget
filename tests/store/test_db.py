@@ -2,6 +2,7 @@ import sqlite3
 import stat
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 import pytest
 from factories import fake_txns
@@ -121,4 +122,12 @@ def test_insert_is_atomic(tmp_db_path: Path) -> None:
     with pytest.raises(OverflowError):
         insert_txns(conn, [good, bad])
     assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
-    assert isinstance(conn, sqlite3.Connection)
+
+
+def test_insert_constraint_violation_raises_and_rolls_back(tmp_db_path: Path) -> None:
+    conn = connect(tmp_db_path)
+    good, bad = mk([(date(2025, 1, 1), 1, "A"), (date(2025, 1, 2), 2, "B")])
+    bad = CleanTxn(bad.id, "s", bad.date, cast(str, None), "B", 2, Category.DINING)
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_txns(conn, [good, bad])
+    assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
