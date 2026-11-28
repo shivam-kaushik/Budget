@@ -1,4 +1,4 @@
-.PHONY: check test thorough mutate
+.PHONY: check test thorough mutate web-check web-build e2e
 
 check:
 	uv run ruff check . && uv run ruff format --check . && uv run mypy --strict src && uv run pytest
@@ -11,3 +11,12 @@ thorough:
 
 mutate:
 	uv run mutmut run
+
+web-check:
+	cd web && pnpm check
+
+web-build:
+	cd web && pnpm build
+
+e2e:
+	cd web && pnpm e2e
