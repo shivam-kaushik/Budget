@@ -252,3 +252,41 @@ def test_no_args_prints_help_exit_1(capsys: pytest.CaptureFixture[str]) -> None:
     cap = capsys.readouterr()
     assert "usage:" in cap.err
     assert cap.out == ""
+
+
+def test_import_no_files_exit_1(conf: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(conf, "import") == 1
+    assert "usage:" in capsys.readouterr().err
+
+
+def test_review_keyboard_interrupt_exit_130(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+
+    def ctrl_c(prompt: str = "") -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", ctrl_c)
+    assert run(conf, "review") == 130
+    assert capsys.readouterr().err == "interrupted\n"
+
+
+def test_summary_trailing_newline_month_rejected(
+    conf: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(conf, "summary", "--month", "2026-03\n") == 1
+    assert capsys.readouterr().err == "error: month must be YYYY-MM\n"
+
+
+def test_summary_month_without_data(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    assert run(conf, "summary", "--month", "2030-01") == 0
+    assert capsys.readouterr().out == f"Spending for 2030-01\n  {'Total':<14}$0.00\n"

@@ -2,9 +2,12 @@
 
 import argparse
 import re
+import sqlite3
 import sys
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
+from typing import NoReturn
 
 from budget.analytics import compare_to_baseline, to_frame
 from budget.categorize.rules import save_user_rule
@@ -22,8 +25,20 @@ from budget.store.db import (
     uncategorized_merchants,
 )
 
-_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _CATS = [c for c in Category if c is not Category.UNCATEGORIZED]
+
+
+class _UsageError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # Exit 2 is reserved for privacy aborts.
+        self.print_usage(sys.stderr)
+        print(f"{self.prog}: error: {message}", file=sys.stderr)
+        raise _UsageError
 
 
 class _UserError(Exception):
@@ -31,7 +46,11 @@ class _UserError(Exception):
 
 
 def _import(cfg: Config, args: argparse.Namespace) -> int:
-    conn = connect(cfg.db_path)
+    with closing(connect(cfg.db_path)) as conn:
+        return _import_all(cfg, conn, args)
+
+
+def _import_all(cfg: Config, conn: sqlite3.Connection, args: argparse.Namespace) -> int:
     for name in args.files:
         try:
             data = Path(name).read_bytes()
@@ -62,7 +81,11 @@ def _ask() -> str:
 
 
 def _review(cfg: Config, args: argparse.Namespace) -> int:
-    conn = connect(cfg.db_path)
+    with closing(connect(cfg.db_path)) as conn:
+        return _review_all(cfg, conn)
+
+
+def _review_all(cfg: Config, conn: sqlite3.Connection) -> int:
     queue = uncategorized_merchants(conn)
     if not queue:
         print("Nothing to review.")
@@ -87,9 +110,10 @@ def _review(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def _summary(cfg: Config, args: argparse.Namespace) -> int:
-    if args.month is not None and not _MONTH.match(args.month):
+    if args.month is not None and not _MONTH.fullmatch(args.month):
         raise _UserError("month must be YYYY-MM")
-    txns = fetch_txns(connect(cfg.db_path))
+    with closing(connect(cfg.db_path)) as conn:
+        txns = fetch_txns(conn)
     if not txns:
         print("No transactions yet. Run: budget import FILE")
         return 0
@@ -109,8 +133,8 @@ def _summary(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
-def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="budget")
+def _parser() -> _Parser:
+    p = _Parser(prog="budget")
     p.add_argument("--config", type=Path, default=Path("budget.toml"))
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("import").add_argument("files", nargs="+")
@@ -128,12 +152,18 @@ _COMMANDS: dict[str, Callable[[Config, argparse.Namespace], int]] = {
 
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except _UsageError:
+        return 1
     if args.cmd is None:
         parser.print_help(sys.stderr)
         return 1
     try:
         return _COMMANDS[args.cmd](load_config(args.config), args)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
     except PiiLeakError as e:
         print(f"privacy abort: {e}", file=sys.stderr)
         return 2
