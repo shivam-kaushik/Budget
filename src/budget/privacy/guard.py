@@ -30,7 +30,8 @@ def luhn_valid(digits: str) -> bool:
         d = int(ch)
         if i % 2:
             d = d * 2 - 9 if d > 4 else d * 2
-        # -= is an equivalent mutant: -s % 10 == 0 iff s % 10 == 0.
+        # -= is equivalent (-s % 10 == 0 iff s % 10 == 0); sums are covered by
+        # test_luhn_known_valid/test_luhn_known_invalid/test_luhn_property.
         total += d  # pragma: no mutate
     return total % 10 == 0
 
@@ -56,13 +57,17 @@ def card_spans(text: str) -> list[tuple[int, int]]:
             for g in re.finditer(r"\d+", run.group())
         ]
         i = 0
-        # <= is an equivalent mutant: the extra pass has an empty range.
+        # <= is equivalent (the extra pass has an empty range); group walking is
+        # covered by test_card_spans_exact and test_card_with_adjacent_digits_property.
         while i < len(groups):  # pragma: no mutate
-            # range(len) is equivalent: windows with j < i slice to no digits.
+            # range(len) is equivalent (j < i windows slice to no digits); the window
+            # start is covered by test_card_spans_exact (span begins at the card).
             for j in range(i, len(groups)):  # pragma: no mutate
                 lo, hi = groups[i][0], groups[j][1]
                 digits = re.sub(r"\D", "", text[lo:hi])
-                # Bounds work only (luhn_valid rejects >19 digits): > 20 is equivalent.
+                # Bounds work only, so > 20 is equivalent: luhn_valid rejects >19
+                # (test_luhn_length_bounds); 19 digits pass
+                # (test_card_spans_nineteen_digit_card).
                 if len(digits) > 19:  # pragma: no mutate
                     break
                 if luhn_valid(digits):

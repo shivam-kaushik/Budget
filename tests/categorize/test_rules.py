@@ -323,3 +323,22 @@ def test_save_user_rule_creates_missing_parent_dirs(tmp_path: Path) -> None:
     path = tmp_path / "a" / "b" / "rules.json"
     save_user_rule(path, "A", C.BILLS)
     assert load_user_rules(path) == {"A": C.BILLS}
+
+
+def test_save_user_rule_writes_temp_file_next_to_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Same-directory temp file keeps os.replace atomic (no cross-device rename).
+    sources: list[Path] = []
+    real = os.replace
+
+    def spy(src: str, dst: str) -> None:
+        sources.append(Path(src))
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", spy)
+    path = tmp_path / "data" / "rules.json"
+    save_user_rule(path, "A", C.BILLS)
+    [src] = sources
+    assert src.parent == path.parent
+    assert src.name.startswith(".rules-")

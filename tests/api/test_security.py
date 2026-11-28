@@ -187,6 +187,8 @@ def test_dev_cors_preflight_allows_methods_and_json(
     )
     assert pre.status_code == 200
     assert pre.headers["access-control-allow-origin"] == "http://localhost:5173"
+    allowed = pre.headers["access-control-allow-headers"].lower().split(", ")
+    assert "content-type" in allowed
 
 
 def test_create_app_defaults_to_no_dev_origin(seeded_cfg: Config) -> None:
