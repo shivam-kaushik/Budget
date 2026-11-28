@@ -1,13 +1,18 @@
 import { Canvas } from "@react-three/fiber";
 import { MotionConfig } from "motion/react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { getMonths, getOverview, getSubscriptions } from "./api/client";
-import type { Overview, Subscription } from "./api/types";
+import { getMerchants, getMonths, getOverview, getReview, getSubscriptions, getTrends } from "./api/client";
+import type { MerchantRow, Overview as OverviewData, ReviewItem, Subscription, Trends as TrendsData } from "./api/types";
 import { DataTable } from "./components/DataTable";
+import { Insights } from "./components/Insights";
+import { Merchants } from "./components/Merchants";
 import { MonthScrubber } from "./components/MonthScrubber";
+import { Overview } from "./components/Overview";
+import { ReviewQueue } from "./components/ReviewQueue";
+import { Subscriptions } from "./components/Subscriptions";
+import { Trends } from "./components/Trends";
 import { elevation, motion, radius, scene, space, themes, type, type Category, type ThemeName } from "./design/tokens";
 import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
-import { fmtCents } from "./lib/money";
 import { layoutRings, layoutTowers } from "./scene/layout";
 import { SpendingCity } from "./scene/SpendingCity";
 import "./App.css";
@@ -34,7 +39,12 @@ export default function App() {
   const [months, setMonths] = useState<string[]>();
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [month, setMonth] = useState("");
-  const [overview, setOverview] = useState<Overview | null>();
+  const [overview, setOverview] = useState<OverviewData | null>();
+  const [trends, setTrends] = useState<TrendsData>();
+  const [review, setReview] = useState<ReviewItem[]>();
+  const [merchants, setMerchants] = useState<MerchantRow[]>();
+  // Bumped after a review is applied: refetches everything a recategorisation changes.
+  const [version, setVersion] = useState(0);
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   // Pointer hover (kept for Task 19's panels) and table keyboard focus are separate, so a
@@ -60,10 +70,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const t = track();
+    Promise.all([getTrends(), getReview()]).then(
+      t.guard(([tr, r]: [TrendsData, ReviewItem[]]) => {
+        setTrends(tr);
+        setReview(r);
+      }),
+      t.guard(fail),
+    );
+    return t.stop;
+  }, [version]);
+
+  useEffect(() => {
+    if (!month) return;
+    const t = track();
+    getMerchants(month, selectedCategory ?? undefined).then(t.guard(setMerchants), t.guard(fail));
+    return t.stop;
+  }, [month, selectedCategory, version]);
+
+  useEffect(() => {
     if (!month) return;
     const t = track();
     getOverview(month).then(
-      t.guard((o: Overview | null) => {
+      t.guard((o: OverviewData | null) => {
         setOverview(o);
         // A selection the new month doesn't have is dropped, not kept for later.
         if (o) setSelectedCategory((c) => (o.by_category.some((r) => r.category === c) ? c : null));
@@ -71,7 +100,7 @@ export default function App() {
       t.guard(fail),
     );
     return t.stop;
-  }, [month]);
+  }, [month, version]);
 
   const towers = useMemo(
     () => (overview ? layoutTowers(overview.by_category, theme) : []),
@@ -126,10 +155,7 @@ export default function App() {
   else if (months && overview)
     body = (
       <>
-        <p className="hero">
-          <span className="hero-label">Spent in {overview.month}</span>
-          <span className="hero-value">{fmtCents(overview.total_cents)}</span>
-        </p>
+        <Overview data={overview} />
         {webgl && (
           <section className="city" aria-label="Spending city (3D view; the table below has the same data)">
             <Canvas shadows="soft" camera={{ fov: scene.fovDeg }} aria-hidden="true">
@@ -166,13 +192,43 @@ export default function App() {
           visuallyHidden={webgl}
           selected={selectedCategory}
         />
+        <div className="panels">
+          <Insights items={overview.insights} swapKey={overview.month} />
+          {merchants && (
+            <Merchants
+              rows={merchants}
+              month={month}
+              category={selectedCategory}
+              onShowAll={() => {
+                setSelectedCategory(null);
+              }}
+            />
+          )}
+          {review && (
+            <ReviewQueue
+              items={review}
+              onApplied={() => {
+                setVersion((v) => v + 1);
+              }}
+            />
+          )}
+          <Subscriptions rows={subs} />
+          {trends && <Trends data={trends} theme={theme} />}
+        </div>
       </>
     );
 
   else body = <p className="notice">Loading…</p>;
 
   return (
-    <MotionConfig reducedMotion={reduced ? "always" : "never"}>
+    <MotionConfig
+      reducedMotion={reduced ? "always" : "never"}
+      // Default for 2D panel enters (DESIGN §6); components with their own timing pass it explicitly.
+      transition={{
+        duration: (reduced ? motion.reducedMs : motion.panelMs) / 1000,
+        ease: motion.panelEasing,
+      }}
+    >
       <main className="app" style={vars}>
         <h1>Budget</h1>
         {body}

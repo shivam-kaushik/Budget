@@ -84,6 +84,8 @@ button {
 /* Month scrubber */
 .scrubber {
   padding: var(--s2) 0;
+  /* The thumb rail is translated by up to 100% of its width; don't let it widen the page. */
+  overflow-x: clip;
   border-radius: var(--r-md);
   cursor: pointer;
   user-select: none;
@@ -208,4 +210,198 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* Overview delta under the hero number: glyph + word + number, colour is secondary. */
+.hero-delta {
+  margin-top: var(--s1);
+  font-size: var(--sm);
+  font-weight: var(--w-medium);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.hero-delta.delta-over {
+  color: var(--over);
+}
+.hero-delta.delta-under {
+  color: var(--under);
+}
+
+/* 2D panels */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--s4);
+}
+.panel {
+  min-width: 0;
+  padding: var(--s5);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--elev-1);
+}
+.panel-wide {
+  grid-column: 1 / -1;
+}
+.panel h2 {
+  margin: 0 0 var(--s3);
+  font-size: var(--lg);
+  font-weight: var(--w-strong);
+  line-height: var(--lh-tight);
+}
+.panel .notice {
+  font-size: var(--sm);
+}
+.panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+}
+.panel-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--sm);
+}
+
+.btn {
+  padding: var(--s1) var(--s3);
+  font-size: var(--sm);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  transition: transform var(--hover-ms) var(--hover-ease);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  cursor: progress;
+  color: var(--muted);
+}
+
+select {
+  font: inherit;
+  font-size: var(--sm);
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.panel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sm);
+}
+.panel-table th,
+.panel-table td {
+  height: 36px;
+  padding: 0 var(--s2);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.panel-table thead th {
+  color: var(--muted);
+  font-weight: var(--w-medium);
+}
+.panel-table tbody th {
+  font-weight: var(--w-regular);
+  /* Long merchant names wrap instead of pushing the table past a narrow panel. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.panel-table .money {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.panel-table thead th:not(:first-child) {
+  text-align: right;
+}
+.panel-table .figure {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.table-scroll {
+  margin-top: var(--s3);
+  overflow-x: auto;
+}
+
+.insights {
+  margin: 0;
+  padding-left: var(--s4);
+  font-size: var(--sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--sm);
+}
+.review-merchant {
+  flex: 1 1 10rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.review-status {
+  margin: var(--s2) 0 0;
+  min-height: calc(var(--sm) * var(--lh-body));
+  font-size: var(--sm);
+}
+
+/* Trends chart (dataviz: legend for every series, recessive axis, 2px surface gap between segments) */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0 0 var(--s3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--xs);
+  color: var(--muted);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* Capped at the viewBox width so axis text stays at its token size instead of scaling up. */
+.trends-chart {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin-bottom: var(--s3);
+}
+.trends-chart rect {
+  stroke: var(--surface);
+  stroke-width: 2px;
+}
+.trends-chart .baseline {
+  stroke: var(--border);
+  stroke-width: 1px;
+}
+.trends-chart .axis-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--xs);
 }

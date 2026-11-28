@@ -8,6 +8,8 @@ export default mergeConfig(
       environment: "jsdom",
       globals: true,
       setupFiles: ["src/test/setup.ts"],
+      // e2e/** is Playwright, not Vitest.
+      include: ["src/**/*.test.{ts,tsx}"],
       coverage: {
         provider: "v8",
         include: ["src/**"],

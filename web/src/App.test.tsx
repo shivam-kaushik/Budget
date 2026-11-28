@@ -3,9 +3,12 @@ import type { ComponentProps, ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import merchants from "./api/__fixtures__/merchants.json";
 import months from "./api/__fixtures__/months.json";
 import overview from "./api/__fixtures__/overview.json";
+import review from "./api/__fixtures__/review.json";
 import subscriptions from "./api/__fixtures__/subscriptions.json";
+import trends from "./api/__fixtures__/trends.json";
 import App from "./App";
 import type { SpendingCity } from "./scene/SpendingCity";
 import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
@@ -28,12 +31,30 @@ vi.mock("@react-three/fiber", async (orig) => ({
 
 const server = setupServer();
 const overviewMonths: string[] = [];
+const merchantQueries: string[] = [];
+const calls = { review: 0, trends: 0 };
 const TOTALS: Record<string, number> = { "2026-08": 29799, "2026-07": 100, "2026-06": 200 };
 let gated: { month: string; gate: Promise<void> } | null = null;
 const ok = () => {
   gated = null;
   overviewMonths.length = 0;
+  merchantQueries.length = 0;
+  calls.review = 0;
+  calls.trends = 0;
   server.use(
+    http.get("*/api/trends", () => {
+      calls.trends += 1;
+      return HttpResponse.json(trends);
+    }),
+    http.get("*/api/review", () => {
+      calls.review += 1;
+      return HttpResponse.json(review);
+    }),
+    http.post("*/api/review", () => HttpResponse.json({ updated: 2 })),
+    http.get("*/api/merchants", ({ request }) => {
+      merchantQueries.push(new URL(request.url).search);
+      return HttpResponse.json(merchants);
+    }),
     http.get("*/api/months", () => HttpResponse.json(months)),
     http.get("*/api/subscriptions", () => HttpResponse.json(subscriptions)),
     http.get("*/api/overview", async ({ request }) => {
@@ -75,7 +96,7 @@ describe("App", () => {
 
   it("renders 2D fallback when WebGL unavailable", async () => {
     render(<App />);
-    const table = await screen.findByRole("table");
+    const table = await screen.findByRole("table", { name: "Spending by category, 2026-08" });
     expect(table).not.toHaveClass("visually-hidden");
     expect(screen.queryByTestId("canvas")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset view" })).not.toBeInTheDocument();
@@ -87,7 +108,9 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByTestId("canvas")).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Month" })).toHaveAttribute("aria-valuetext", "2026-08");
-    expect(await screen.findByRole("table")).toHaveClass("visually-hidden");
+    expect(await screen.findByRole("table", { name: "Spending by category, 2026-08" })).toHaveClass(
+      "visually-hidden",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Reset view" }));
   });
 
@@ -165,6 +188,41 @@ describe("App", () => {
     const btn = await screen.findByRole("button", { name: "Show merchants for Dining" });
     await userEvent.click(btn);
     expect(btn).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("renders the overview, insight, trend, subscription and review panels", async () => {
+    render(<App />);
+    expect(await screen.findByText("Biggest driver: LOBLAWS (1 charges, $200.00).")).toBeInTheDocument();
+    expect(screen.getByTestId("vs-average")).toHaveTextContent("▲ up 135% vs average");
+    expect(screen.getByRole("img", { name: "Monthly spending by category" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Recurring charges" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Category for ZZQX THING" })).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeInTheDocument();
+  });
+
+  it("filters merchants by the selected category and shows all again", async () => {
+    render(<App />);
+    await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" });
+    expect(merchantQueries).toEqual(["?month=2026-08"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show merchants for Dining" }));
+    expect(await screen.findByRole("table", { name: "Merchants in Dining, 2026-08" })).toBeInTheDocument();
+    expect(merchantQueries).toEqual(["?month=2026-08", "?month=2026-08&category=Dining"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show all categories" }));
+    expect(await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
+  });
+
+  it("refetches review, overview, trends and merchants after a review is applied", async () => {
+    render(<App />);
+    const select = await screen.findByRole("combobox", { name: "Category for ZZQX THING" });
+    await screen.findByText("$297.99");
+    expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([1, 1, 1, 1]);
+    await userEvent.selectOptions(select, "Shopping");
+    await userEvent.click(screen.getByRole("button", { name: "Apply category to ZZQX THING" }));
+    expect(await screen.findByText("Updated 2 transactions")).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([2, 2, 2, 2]);
+    });
   });
 
   it("shows the empty state when there are no months", async () => {
