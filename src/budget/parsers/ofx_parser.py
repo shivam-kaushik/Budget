@@ -1,4 +1,5 @@
 import io
+import logging
 from decimal import ROUND_HALF_UP, Decimal
 
 from ofxtools.Parser import OFXTree
@@ -44,6 +45,12 @@ def parse_ofx(data: bytes) -> tuple[str, list[RawRow]]:
 
     The error is raised outside the except block so no content-bearing context chains.
     """
+    # ofxtools DEBUG-logs raw tag values (ACCTID, MEMO); re-silence each call (P5).
+    log = logging.getLogger("ofxtools")
+    log.setLevel(logging.CRITICAL + 1)
+    log.propagate = False
+    if not any(isinstance(h, logging.NullHandler) for h in log.handlers):
+        log.addHandler(logging.NullHandler())
     result = _read(data)
     if result is None:
         raise ParseError(0, "OFX")

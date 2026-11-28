@@ -1,3 +1,5 @@
+import logging
+import re
 from datetime import date
 
 import pytest
@@ -93,3 +95,31 @@ def test_ofx_roundtrip(txns: list[FakeTxn]) -> None:
     assert [(r.date, r.amount_cents, r.description) for r in rows] == [
         (t.date, t.amount_cents, t.merchant[:32]) for t in txns
     ]
+
+
+_FORMS = (
+    {v.upper() for v in CANARIES.values()}
+    | {re.sub(r"\D", "", CANARIES[k]) for k in ("card", "phone", "ref")}
+    | {CANARIES["postal"].replace(" ", "")}
+)
+
+
+def _debug_everywhere(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    caplog.set_level(logging.DEBUG, logger="ofxtools")
+
+
+def test_ofx_debug_logging_leaks_no_canary(caplog: pytest.LogCaptureFixture) -> None:
+    _debug_everywhere(caplog)
+    parse_ofx(ofx_file(TXNS))
+    assert not [f for f in _FORMS if f in caplog.text.upper()]
+
+
+def test_ofx_malformed_debug_logging_leaks_no_canary(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _debug_everywhere(caplog)
+    bad = ofx_file(TXNS).replace(b"<DTPOSTED>20260301", b"<DTPOSTED>2026XX01")
+    with pytest.raises(ParseError):
+        parse_ofx(bad)
+    assert not [f for f in _FORMS if f in caplog.text.upper()]
