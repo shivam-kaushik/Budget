@@ -13,6 +13,7 @@ from budget.privacy.guard import (
     POSTAL_RE,
     PiiHit,
     PiiLeakError,
+    card_spans,
     find_pii,
     luhn_valid,
     name_re,
@@ -86,6 +87,14 @@ DETECT = (
         ("m5v3l9", ["postal"]),
         ("M5V 3L9", ["postal"]),
         ("SHIP k1a-0b1", ["postal"]),
+        ("4111 1111 1111 1111 12", ["card"]),
+        ("12 4111 1111 1111 1111", ["card"]),
+        ("2024 4111-1111-1111-1111", ["card"]),
+        ("4111 1111 1111 1111 1", ["card"]),
+        ("4111 1111 1111 1111 1 2 3", ["card"]),
+        ("4111.1111.1111.1111", ["card"]),
+        ("4111  1111  1111  1111", ["card"]),
+        ("4111\t1111\t1111\t1111", ["card"]),
         ("123456", ["digits"]),
         ("REF 8800112233", ["digits", "phone"]),
         ("1234567890123", ["digits"]),
@@ -99,6 +108,40 @@ DETECT = (
 @pytest.mark.parametrize(("text", "kinds"), DETECT)
 def test_find_pii_detects(text: str, kinds: list[str]) -> None:
     assert [h.kind for h in find_pii(text, [])] == kinds
+
+
+def test_card_spans_exact() -> None:
+    t = "A 12 4111 1111 1111 1111 B"
+    assert [t[a:b] for a, b in card_spans(t)] == ["4111 1111 1111 1111"]
+
+
+@pytest.mark.parametrize(
+    "text", ["SHIVAM  KAUSHIK", "Shivam-Kaushik", "x shivam.kaushik"]
+)
+def test_name_flexible_separators(text: str) -> None:
+    assert find_pii(text, ["Shivam Kaushik"]) == [PiiHit("name")]
+
+
+def test_name_ending_in_dot() -> None:
+    assert find_pii("PAY J. DOE.", ["J. Doe."]) == [PiiHit("name")]
+
+
+@given(
+    st.integers(0, 2**32),
+    st.integers(13, 19),
+    st.lists(st.sampled_from([" ", "-", ".", "  ", "\t"]), min_size=19, max_size=19),
+    st.lists(st.integers(1, 5).map(lambda n: "7" * n), max_size=2),
+    st.lists(st.integers(1, 5).map(lambda n: "3" * n), max_size=2),
+    st.integers(1, 6),
+)
+def test_card_with_adjacent_digits_property(
+    seed: int, n: int, seps: list[str], pre: list[str], post: list[str], size: int
+) -> None:
+    card = luhn_card(random.Random(seed), n)  # noqa: S311
+    chunks = [card[i : i + size] for i in range(0, n, size)]
+    body = "".join(c + seps[i] for i, c in enumerate(chunks[:-1])) + chunks[-1]
+    text = " ".join([*pre, body, *post])
+    assert "card" in [h.kind for h in find_pii(text, [])]
 
 
 def test_find_pii_name_mixed_case() -> None:

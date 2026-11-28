@@ -5,7 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-CARD_RE = re.compile(r"(?:\d[ -]?){13,19}")
+# Digit groups joined by space/tab/dot/dash; card_spans() slices windows out of a run.
+CARD_RE = re.compile(r"\d+(?:[ \t.-]+\d+)*")
 DIGITS_RE = re.compile(r"\d{6,}")
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 PHONE_RE = re.compile(
@@ -17,7 +18,8 @@ Kind = Literal["card", "digits", "email", "phone", "postal", "name"]
 
 
 def name_re(name: str) -> re.Pattern[str]:
-    return re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE)
+    body = r"\W+".join(re.escape(t) for t in name.split())
+    return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
 
 
 def luhn_valid(digits: str) -> bool:
@@ -44,22 +46,43 @@ class PiiLeakError(Exception):
         )
 
 
-def _card(text: str) -> bool:
-    return any(luhn_valid(re.sub(r"\D", "", m.group())) for m in CARD_RE.finditer(text))
+def card_spans(text: str) -> list[tuple[int, int]]:
+    """(start, end) spans of Luhn-valid cards, aligned to digit-group edges."""
+    spans: list[tuple[int, int]] = []
+    for run in CARD_RE.finditer(text):
+        groups = [
+            (run.start() + g.start(), run.start() + g.end())
+            for g in re.finditer(r"\d+", run.group())
+        ]
+        i = 0
+        while i < len(groups):
+            n = 0
+            for j in range(i, len(groups)):
+                n += groups[j][1] - groups[j][0]
+                if n > 19:
+                    break
+                lo, hi = groups[i][0], groups[j][1]
+                if luhn_valid(re.sub(r"\D", "", text[lo:hi])):
+                    spans.append((lo, hi))
+                    i = j
+                    break
+            i += 1
+    return spans
 
 
 def find_pii(text: str, names: Sequence[str]) -> list[PiiHit]:
     kinds: list[Kind] = []
-    if _card(text):
+    if card_spans(text):
         kinds.append("card")
-    for kind, pat in (
+    others: tuple[tuple[Kind, re.Pattern[str]], ...] = (
         ("digits", DIGITS_RE),
         ("email", EMAIL_RE),
         ("phone", PHONE_RE),
         ("postal", POSTAL_RE),
-    ):
+    )
+    for kind, pat in others:
         if pat.search(text):
-            kinds.append(kind)  # type: ignore[arg-type]
+            kinds.append(kind)
     if any(len(n) >= 2 and name_re(n).search(text) for n in names):
         kinds.append("name")
     return [PiiHit(k) for k in kinds]
