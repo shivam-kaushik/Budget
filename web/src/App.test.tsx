@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
+import type { ComponentProps, ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -6,6 +7,7 @@ import months from "./api/__fixtures__/months.json";
 import overview from "./api/__fixtures__/overview.json";
 import subscriptions from "./api/__fixtures__/subscriptions.json";
 import App from "./App";
+import type { SpendingCity } from "./scene/SpendingCity";
 import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
 
 vi.mock("./lib/env", () => ({
@@ -14,22 +16,35 @@ vi.mock("./lib/env", () => ({
   prefersDark: vi.fn(() => false),
 }));
 // jsdom has no WebGL: stand the Canvas in with a div; SpendingCity is tested with the test renderer.
+// The stand-in never renders its children, but records the SpendingCity props it was given.
+let city: ComponentProps<typeof SpendingCity> | undefined;
 vi.mock("@react-three/fiber", async (orig) => ({
   ...(await orig<typeof import("@react-three/fiber")>()),
-  Canvas: () => <div data-testid="canvas" />,
+  Canvas: ({ children }: { children: ReactElement<ComponentProps<typeof SpendingCity>> }) => {
+    city = children.props;
+    return <div data-testid="canvas" />;
+  },
 }));
 
 const server = setupServer();
 const overviewMonths: string[] = [];
+const TOTALS: Record<string, number> = { "2026-08": 29799, "2026-07": 100, "2026-06": 200 };
+let gated: { month: string; gate: Promise<void> } | null = null;
 const ok = () => {
+  gated = null;
   overviewMonths.length = 0;
   server.use(
     http.get("*/api/months", () => HttpResponse.json(months)),
     http.get("*/api/subscriptions", () => HttpResponse.json(subscriptions)),
-    http.get("*/api/overview", ({ request }) => {
+    http.get("*/api/overview", async ({ request }) => {
       const month = new URL(request.url).searchParams.get("month") ?? "";
       overviewMonths.push(month);
-      return HttpResponse.json({ ...overview, month, total_cents: month === "2026-08" ? 29799 : 100 });
+      if (gated?.month === month) await gated.gate;
+      // 2026-07 has no Dining, to exercise clearing a stale selection.
+      const by_category = overview.by_category.filter(
+        (r) => month !== "2026-07" || r.category !== "Dining",
+      );
+      return HttpResponse.json({ ...overview, month, by_category, total_cents: TOTALS[month] ?? 0 });
     }),
   );
 };
@@ -90,6 +105,59 @@ describe("App", () => {
     await userEvent.click(screen.getByText("2026-07"));
     expect(await screen.findByText("$1.00")).toBeInTheDocument();
     expect(overviewMonths).toEqual(["2026-08", "2026-07"]);
+  });
+
+  it("keeps the newest month's data when an older response lands late", async () => {
+    let release = () => {};
+    gated = { month: "2026-07", gate: new Promise<void>((r) => (release = r)) };
+    render(<App />);
+    await screen.findByText("$297.99");
+    await userEvent.click(screen.getByText("2026-07"));
+    await userEvent.click(screen.getByText("2026-06"));
+    expect(await screen.findByText("$2.00")).toBeInTheDocument();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("$2.00")).toBeInTheDocument();
+    expect(screen.queryByText("$1.00")).not.toBeInTheDocument();
+  });
+
+  it("clears the selection when the new month has no such category", async () => {
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show merchants for Dining" }));
+    await userEvent.click(screen.getByText("2026-07"));
+    await screen.findByText("$1.00");
+    expect(screen.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("2026-08"));
+    await screen.findByText("$297.99");
+    expect(screen.queryByRole("button", { pressed: true })).not.toBeInTheDocument();
+    // A selection the new month also has is kept.
+    await userEvent.click(screen.getByRole("button", { name: "Show merchants for Groceries" }));
+    await userEvent.click(screen.getByText("2026-06"));
+    await screen.findByText("$2.00");
+    expect(screen.getByRole("button", { pressed: true })).toHaveAccessibleName(
+      "Show merchants for Groceries",
+    );
+  });
+
+  it("keeps the keyboard-focus highlight separate from pointer hover", async () => {
+    vi.mocked(hasWebGL).mockReturnValue(true);
+    render(<App />);
+    const row = await screen.findByRole("button", { name: "Show merchants for Dining" });
+    act(() => {
+      row.focus();
+    });
+    expect(city?.focused).toBe("Dining");
+    act(() => {
+      city?.onHover("Groceries");
+    });
+    act(() => {
+      city?.onHover(null);
+    });
+    expect(city?.focused).toBe("Dining");
+    act(() => {
+      city?.onSelect("Groceries");
+    });
+    expect(city?.selected).toBe("Groceries");
   });
 
   it("stores the selected category from the table", async () => {

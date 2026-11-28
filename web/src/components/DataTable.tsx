@@ -21,7 +21,7 @@ export function DataTable({
   rows,
   caption,
   onSelect,
-  onHover,
+  onFocusRow,
   theme,
   visuallyHidden,
   selected = null,
@@ -30,7 +30,7 @@ export function DataTable({
   caption: string;
   onSelect: (c: Category) => void;
   /** Keyboard focus on a row lights its tower, like pointer hover (DESIGN §5.5). */
-  onHover: (c: Category | null) => void;
+  onFocusRow: (c: Category | null) => void;
   theme: ThemeName;
   visuallyHidden: boolean;
   selected?: Category | null;
@@ -57,10 +57,10 @@ export function DataTable({
                   onSelect(r.category);
                 }}
                 onFocus={() => {
-                  onHover(r.category);
+                  onFocusRow(r.category);
                 }}
                 onBlur={() => {
-                  onHover(null);
+                  onFocusRow(null);
                 }}
               >
                 <span

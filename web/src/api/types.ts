@@ -14,6 +14,8 @@ export const CATEGORIES = [
   "Uncategorized",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
+// Mirrors Python models.SPENDING_EXCLUDED: moves money, not spending.
+export const SPENDING_EXCLUDED: readonly Category[] = ["Transfers", "Card payment"];
 
 export interface CategoryDelta {
   category: Category;

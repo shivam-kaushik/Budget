@@ -2,14 +2,10 @@ import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type { MeshStandardMaterial } from "three";
-import { elevation, motion, radius, scene, space, themes, type, type Category, type ThemeName } from "../design/tokens";
+import { elevation, motion, radius, scene, space, themes, type, type ThemeName } from "../design/tokens";
+import { SPENDING_EXCLUDED } from "../api/types";
 import type { TowerSpec } from "./layout";
 
-// Mirrors SPENDING_EXCLUDED in src/budget/models.py: shown for context as "ghost" towers.
-const EXCLUDED: ReadonlySet<Category> = new Set(["Transfers", "Card payment"]);
-const RING_INNER = scene.footprint * 0.78;
-const RING_OUTER = scene.footprint * 0.84;
-const RING_Y = 0.005;
 
 // Linear step toward target, at most `step` per call.
 const approach = (v: number, target: number, step: number) =>
@@ -30,7 +26,7 @@ export function Tower({
 }) {
   const mat = useRef<MeshStandardMaterial>(null);
   const t = themes[theme];
-  const ghost = EXCLUDED.has(spec.category);
+  const ghost = SPENDING_EXCLUDED.includes(spec.category); // shown for context as "ghost" towers
   const lit = hovered || selected;
 
   useFrame((_, delta) => {
@@ -77,8 +73,8 @@ export function Tower({
         />
       </mesh>
       {selected && (
-        <mesh name="selected-ring" rotation-x={-Math.PI / 2} position-y={RING_Y}>
-          <ringGeometry args={[RING_INNER, RING_OUTER, 64]} />
+        <mesh name="selected-ring" rotation-x={-Math.PI / 2} position-y={scene.decalY}>
+          <ringGeometry args={[scene.footprint * scene.selectedRing.inner, scene.footprint * scene.selectedRing.outer, 64]} />
           <meshBasicMaterial color={t.focus} />
         </mesh>
       )}

@@ -126,13 +126,13 @@ All 26 colours also clear 3:1 against their theme's `ground` (lowest: light `#7d
 - A near-square grid (`ceil(sqrt(n))` columns, filled row by row), towers sorted by current spend, largest first. **spacing = 1.6** world units. The grid is shifted so the centroid of the occupied cells is at the origin.
 - Tower footprint: **1.0 × 1.0** units. The gap between towers is 0.6.
 - Height = `current_cents / max(current_cents across categories) * maxHeight`, with **maxHeight = 10**. A non-zero spend is at least `minHeight` **0.05** high. A zero or negative (net refund) spend has height 0.
-- A zero-spend category gets a `foundationHeight` **0.04**-high "foundation slab" so its slot stays visible and clickable.
+- Every tower stands on a `foundationHeight` **0.04**-high "foundation slab", so a zero-spend slot stays visible and clickable. The tower body (height = spend) sits on top of it.
 - Labels: the category name sits on the ground in front of each tower (`xs`, `textMuted`), via drei `Text` or an HTML overlay. The value appears on hover or focus.
 
 ### 5.3 Lighting
 
 - One `hemisphereLight`: sky = `bg`, ground = `ground`. Intensity 0.9 in light mode, 0.55 in dark mode.
-- One directional key light: elevation 50°, azimuth −35°, intensity 1.6.
+- One directional key light: elevation 50°, azimuth −35°, intensity 1.6, placed `keyLight.distance` **30** units from the origin.
   - It casts soft shadows onto the ground plane only (PCF soft, `shadowMapSize` 1024² map).
   - Shadow opacity (`shadowOpacity`) is 0.25 in light mode and 0.4 in dark mode.
 - No point lights, no bloom, no post-processing, no environment HDRI (it would be a remote or extra asset).
@@ -141,7 +141,9 @@ All 26 colours also clear 3:1 against their theme's `ground` (lowest: light `#7d
 
 - Towers use `meshStandardMaterial` in the category colour, roughness **0.55**, metalness **0.05**. Matte painted model, no gloss.
 - The excluded categories (`Transfers`, `Card payment`) are "ghost" towers: transparent, opacity **0.35**, `depthWrite: false`. They are shown for context but read as not-spending.
-- Ground: `meshStandardMaterial` in `ground`, roughness 1. No grid lines.
+- Ground: `meshStandardMaterial` in `ground`, `groundRoughness` **1**. No grid lines.
+- Flat ground decals (rings, the shadow catcher) are lifted `decalY` **0.005** so they never z-fight the ground.
+- Recurring-charge rings: one flat ring per subscription in the `Subscriptions` colour, `recurringRingWidth` **0.06** wide.
 - Clear colour: `bg`.
 
 ### 5.5 Interaction states
@@ -150,7 +152,7 @@ All 26 colours also clear 3:1 against their theme's `ground` (lowest: light `#7d
   - emissive = the tower's own category colour, `emissiveIntensity` **0.35**, eased in and out over `hoverMs`
   - the cursor becomes a pointer
   - a tooltip shows the name, amount and the delta vs baseline
-- Selected tower: the same emissive, plus a 2px `focus`-colour outline ring on the ground around its footprint.
+- Selected tower: the same emissive, plus a `focus`-colour outline ring on the ground around its footprint (`selectedRing` inner **0.78**, outer **0.84** × footprint).
 - Every tower is reachable by keyboard and screen reader. A roving-tabindex list mirrors the towers in the DOM, and the arrow keys move between them. This is a global constraint.
 - No WebGL: show the 2D-only layout. The category table becomes the hero.
 
@@ -160,8 +162,8 @@ Motion exists only to show a change of state, to keep spatial continuity, or to 
 
 | What | Duration | Easing | Notes |
 |---|---|---|---|
-| Tower height on month change | `towerMs` **600ms** | `towerEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | interpolate scale-y from the old height to the new height; stagger **30ms** per index, left to right (`towerStaggerCapMs`, max 360ms) |
-| Hover emissive in/out | `hoverMs` **120ms** | linear | emissive colour = category colour, intensity 0 → **0.35** |
+| Tower height on month change | `towerMs` **600ms** | `towerEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | interpolate scale-y from the on-screen height to the new height (a change mid-animation retargets from where the towers are). **No stagger**: all towers move together, because month changes are keyboard-driven and frequent |
+| Hover emissive in/out, button press feedback | `hoverMs` **120ms** | `hoverEasing` linear | emissive colour = category colour, intensity 0 → **0.35** |
 | Scrubber thumb and track fill | `scrubberMs` **180ms** | `scrubberEasing` **cubic-bezier(0.4, 0, 0.2, 1)** | dragging tracks the pointer 1:1 with no easing; easing applies only on keyboard or click jumps |
 | Panel content swap / enter | `panelMs` **240ms** | `panelEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | opacity 0→1 plus translateY 8px→0; transform and opacity only |
 | Camera reset | `cameraResetMs` **600ms** | `towerEasing` | only when the user asks; the camera never moves by itself |

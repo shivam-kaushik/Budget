@@ -10,7 +10,6 @@ import { Tower } from "./Tower";
 
 const ease = cubicBezier(...motion.towerEasing);
 const deg = THREE.MathUtils.degToRad;
-const LIGHT_DISTANCE = 30;
 
 // 0..1 progress of an animation of `ms`; a zero duration finishes on the first frame.
 const progress = (elapsedS: number, ms: number) => (ms > 0 ? Math.min(1, (elapsedS * 1000) / ms) : 1);
@@ -117,9 +116,9 @@ export function SpendingCity({
       <hemisphereLight args={[t.bg, t.ground, scene.hemiIntensity[theme]]} />
       <directionalLight
         position={[
-          Math.sin(az) * Math.cos(el) * LIGHT_DISTANCE,
-          Math.sin(el) * LIGHT_DISTANCE,
-          Math.cos(az) * Math.cos(el) * LIGHT_DISTANCE,
+          Math.sin(az) * Math.cos(el) * scene.keyLight.distance,
+          Math.sin(el) * scene.keyLight.distance,
+          Math.cos(az) * Math.cos(el) * scene.keyLight.distance,
         ]}
         intensity={scene.keyLight.intensity}
         castShadow
@@ -131,9 +130,9 @@ export function SpendingCity({
       />
       <mesh name="ground" rotation-x={-Math.PI / 2}>
         <planeGeometry args={[groundSize, groundSize]} />
-        <meshStandardMaterial color={t.ground} roughness={1} />
+        <meshStandardMaterial color={t.ground} roughness={scene.groundRoughness} />
       </mesh>
-      <mesh name="ground-shadow" rotation-x={-Math.PI / 2} position-y={0.001} receiveShadow>
+      <mesh name="ground-shadow" rotation-x={-Math.PI / 2} position-y={scene.decalY / 2} receiveShadow>
         <planeGeometry args={[groundSize, groundSize]} />
         <shadowMaterial opacity={scene.shadowOpacity[theme]} />
       </mesh>

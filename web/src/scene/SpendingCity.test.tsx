@@ -118,6 +118,29 @@ describe("SpendingCity", () => {
     for (const t of towersB) expect(heightOf(r, t.category)).toBe(t.height);
   });
 
+  it("retargets mid-animation from the on-screen height (no jump)", async () => {
+    const r = await ReactThreeTestRenderer.create(<City {...base()} />);
+    await r.update(<City {...base({ towers: towersB })} />);
+    await frames(r, 1, motion.towerMs / 4 / 1000);
+    const onScreen = heightOf(r, "Groceries");
+    await r.update(<City {...base({ towers: towersA })} />);
+    await frames(r, 1, 0.0001);
+    expect(heightOf(r, "Groceries")).toBeCloseTo(onScreen, 2);
+    await frames(r, 1, motion.towerMs / 1000);
+    expect(heightOf(r, "Groceries")).toBe(target(towersA, "Groceries"));
+  });
+
+  it("keeps the keyboard-focus highlight after a pointer leaves another tower", async () => {
+    const r = await ReactThreeTestRenderer.create(<City {...base({ focused: "Dining", reducedMotion: true })} />);
+    const g = r.scene.findByProps({ name: "tower:Groceries" });
+    await r.fireEvent(g, "onPointerOver");
+    await r.fireEvent(g, "onPointerOut");
+    await frames(r, 1, 0.016);
+    const mat = (r.scene.findByProps({ name: "tower:Dining" }).findByProps({ name: "tower-body" })
+      .instance as unknown as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    expect(mat.emissiveIntensity).toBe(motion.hoverEmissiveIntensity);
+  });
+
   it("drops towers whose category disappears once the animation ends", async () => {
     const r = await ReactThreeTestRenderer.create(<SpendingCity {...base()} />);
     const fewer = towersA.slice(0, 2);

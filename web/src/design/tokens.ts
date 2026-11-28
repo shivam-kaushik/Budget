@@ -123,10 +123,9 @@ export const elevation = {
 
 export const motion = {
   towerMs: 600,
-  towerStaggerMs: 30,
-  towerStaggerCapMs: 360,
   towerEasing: [0.22, 1, 0.36, 1],
   hoverMs: 120,
+  hoverEasing: [0, 0, 1, 1], // linear
   hoverEmissiveIntensity: 0.35,
   scrubberMs: 180,
   scrubberEasing: [0.4, 0, 0.2, 1],
@@ -146,9 +145,15 @@ export const scene = {
   minHeight: 0.05,
   foundationHeight: 0.04,
   excludedOpacity: 0.35,
+  groundRoughness: 1,
+  // Selected-tower outline ring on the ground, as fractions of the footprint.
+  selectedRing: { inner: 0.78, outer: 0.84 },
+  recurringRingWidth: 0.06,
+  // Lift for flat ground decals (rings, shadow catcher) so they don't z-fight the ground.
+  decalY: 0.005,
   roughness: 0.55,
   metalness: 0.05,
-  keyLight: { elevationDeg: 50, azimuthDeg: -35, intensity: 1.6 },
+  keyLight: { elevationDeg: 50, azimuthDeg: -35, intensity: 1.6, distance: 30 },
   hemiIntensity: { light: 0.9, dark: 0.55 },
   shadowOpacity: { light: 0.25, dark: 0.4 },
   shadowMapSize: 1024,

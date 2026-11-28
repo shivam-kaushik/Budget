@@ -5,7 +5,7 @@ import { getMonths, getOverview, getSubscriptions } from "./api/client";
 import type { Overview, Subscription } from "./api/types";
 import { DataTable } from "./components/DataTable";
 import { MonthScrubber } from "./components/MonthScrubber";
-import { elevation, radius, scene, space, themes, type, type Category, type ThemeName } from "./design/tokens";
+import { elevation, motion, radius, scene, space, themes, type, type Category, type ThemeName } from "./design/tokens";
 import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
 import { fmtCents } from "./lib/money";
 import { layoutRings, layoutTowers } from "./scene/layout";
@@ -37,8 +37,10 @@ export default function App() {
   const [overview, setOverview] = useState<Overview | null>();
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  // Pointer hover in the city, or keyboard focus in the table (which lights the tower).
-  const [hoveredCategory, setHoveredCategory] = useState<Category | null>(null);
+  // Pointer hover (kept for Task 19's panels) and table keyboard focus are separate, so a
+  // pointer leaving a tower never clears the tower lit by keyboard focus.
+  const [, setHoveredCategory] = useState<Category | null>(null);
+  const [focusedCategory, setFocusedCategory] = useState<Category | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const fail = () => {
     setFailed(true);
@@ -60,7 +62,14 @@ export default function App() {
   useEffect(() => {
     if (!month) return;
     const t = track();
-    getOverview(month).then(t.guard(setOverview), t.guard(fail));
+    getOverview(month).then(
+      t.guard((o: Overview | null) => {
+        setOverview(o);
+        // A selection the new month doesn't have is dropped, not kept for later.
+        if (o) setSelectedCategory((c) => (o.by_category.some((r) => r.category === c) ? c : null));
+      }),
+      t.guard(fail),
+    );
     return t.stop;
   }, [month]);
 
@@ -91,6 +100,8 @@ export default function App() {
     "--xxl": `${String(type.sizePx.xxl)}px`,
     "--lh-tight": type.lineHeight.tight,
     "--lh-body": type.lineHeight.body,
+    "--hover-ms": `${String(reduced ? motion.reducedMs : motion.hoverMs)}ms`,
+    "--hover-ease": `cubic-bezier(${motion.hoverEasing.join(", ")})`,
     "--w-regular": type.weight.regular,
     "--w-medium": type.weight.medium,
     "--w-strong": type.weight.strong,
@@ -130,7 +141,7 @@ export default function App() {
                 onHover={setHoveredCategory}
                 theme={theme}
                 selected={selectedCategory}
-                focused={hoveredCategory}
+                focused={focusedCategory}
                 resetKey={resetKey}
               />
             </Canvas>
@@ -150,7 +161,7 @@ export default function App() {
           rows={overview.by_category}
           caption={`Spending by category, ${overview.month}`}
           onSelect={setSelectedCategory}
-          onHover={setHoveredCategory}
+          onFocusRow={setFocusedCategory}
           theme={theme}
           visuallyHidden={webgl}
           selected={selectedCategory}

@@ -1,8 +1,6 @@
 import { palette } from "./palette";
 import type { layoutRings } from "./layout";
-import type { ThemeName } from "../design/tokens";
-
-const RING_WIDTH = 0.06;
+import { scene, type ThemeName } from "../design/tokens";
 
 // One flat ring on the ground per recurring charge, in the Subscriptions colour.
 export function RecurringRing({
@@ -14,7 +12,7 @@ export function RecurringRing({
 }) {
   return (
     <mesh name={`ring:${ring.merchant}`} rotation-x={-Math.PI / 2} position-y={ring.y}>
-      <ringGeometry args={[ring.radius - RING_WIDTH, ring.radius, 128]} />
+      <ringGeometry args={[ring.radius - scene.recurringRingWidth, ring.radius, 128]} />
       <meshBasicMaterial color={palette.Subscriptions[theme]} />
     </mesh>
   );

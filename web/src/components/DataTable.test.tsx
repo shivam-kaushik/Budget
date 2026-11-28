@@ -18,7 +18,7 @@ const setup = (visuallyHidden = false) => {
       rows={rows}
       caption="Spending by category, 2026-08"
       onSelect={onSelect}
-      onHover={onHover}
+      onFocusRow={onHover}
       theme="light"
       visuallyHidden={visuallyHidden}
     />,

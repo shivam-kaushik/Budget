@@ -5,6 +5,7 @@ import review from "./__fixtures__/review.json";
 import subscriptions from "./__fixtures__/subscriptions.json";
 import trends from "./__fixtures__/trends.json";
 import {
+  SPENDING_EXCLUDED,
   isCategory,
   isMerchantRows,
   isOverview,
@@ -80,4 +81,8 @@ describe("guard edge cases", () => {
     expect(isCategory("Nope")).toBe(false);
     expect(isCategory(3)).toBe(false);
   });
+});
+
+test("SPENDING_EXCLUDED mirrors Python models.SPENDING_EXCLUDED", () => {
+  expect([...SPENDING_EXCLUDED]).toEqual(["Transfers", "Card payment"]);
 });
