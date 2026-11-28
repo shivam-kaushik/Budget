@@ -122,11 +122,9 @@ def test_card_spans_exact() -> None:
     assert [t[a:b] for a, b in card_spans(t)] == ["4111 1111 1111 1111"]
 
 
-@pytest.mark.parametrize(
-    "text", ["SHIVAM  KAUSHIK", "Shivam-Kaushik", "x shivam.kaushik"]
-)
+@pytest.mark.parametrize("text", ["JANET  DOEMAN", "Janet-Doeman", "x janet.doeman"])
 def test_name_flexible_separators(text: str) -> None:
-    assert find_pii(text, ["Shivam Kaushik"]) == [PiiHit("name")]
+    assert find_pii(text, ["Janet Doeman"]) == [PiiHit("name")]
 
 
 def test_name_ending_in_dot() -> None:
@@ -156,7 +154,7 @@ def test_find_pii_name_case_folded() -> None:
 
 
 def test_find_pii_name_mixed_case() -> None:
-    assert find_pii("Pay ShIvAm KaUsHiK now", ["shivam kaushik"]) == [PiiHit("name")]
+    assert find_pii("Pay JaNeT DoEmAn now", ["janet doeman"]) == [PiiHit("name")]
 
 
 CLEAN = [
@@ -213,13 +211,13 @@ CLEAN = [
 
 @pytest.mark.parametrize("text", CLEAN)
 def test_find_pii_clean(text: str) -> None:
-    assert find_pii(text, ["Shivam Kaushik", "K"]) == []
+    assert find_pii(text, ["Janet Doeman", "K"]) == []
 
 
 def test_guard_flags_owner_name_case_insensitive() -> None:
-    names = ["Shivam Kaushik"]
-    assert find_pii("PAYPAL *SHIVAM KAUSHIK", names) == [PiiHit("name")]
-    assert find_pii("PAYPAL *SHIVAMX", names) == []
+    names = ["Janet Doeman"]
+    assert find_pii("PAYPAL *JANET DOEMAN", names) == [PiiHit("name")]
+    assert find_pii("PAYPAL *JANETX", names) == []
 
 
 def test_short_names_ignored() -> None:
@@ -241,7 +239,7 @@ def test_exported_patterns_and_name_re() -> None:
 
 @given(st.text())
 def test_find_pii_never_raises(text: str) -> None:
-    assert isinstance(find_pii(text, ["Shivam"]), list)
+    assert isinstance(find_pii(text, ["Janet"]), list)
 
 
 def test_two_letter_name_is_detected() -> None:

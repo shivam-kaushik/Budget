@@ -19,7 +19,7 @@ Kind = Literal["card", "digits", "email", "phone", "postal", "name"]
 
 def name_re(name: str) -> re.Pattern[str]:
     # Tokens may be glued or joined by any non-letters (digits, "_", punctuation);
-    # edges are letter-only so "SHIVAM2024" and "SHIVAM_K" still match.
+    # edges are letter-only so "JANET2024" and "JANET_K" still match.
     body = r"[\W\d_]*".join(re.escape(t) for t in name.split())
     return re.compile(rf"(?<![^\W\d_]){body}(?![^\W\d_])", re.IGNORECASE)
 

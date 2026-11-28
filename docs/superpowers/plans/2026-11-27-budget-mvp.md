@@ -67,7 +67,7 @@
 
 1. **Real export columns differ from the assumed headers.** Expected behaviour: the import fails with `UnknownFormatError` naming the expected profiles, and does not mis-map columns. → Task 7 `test_header_mismatch_raises_unknown_format`.
 2. **The same month imported as both CSV and OFX.** Expected: the report sets `overlap=True` and the CLI prints a warning. → Task 10 `test_overlap_flag_when_same_source_range_exists`, Task 13 `test_import_prints_overlap_warning`.
-3. **A person's name inside a merchant string that isn't a transfer** (e.g. the owner's name in "PAYPAL *SHIVAM K"). Expected: scrubbed to `[PERSON]` via `owner_names`, and the guard catches it if scrubbing missed. → Task 4 `test_owner_name_inside_merchant`, Task 3 `test_guard_flags_owner_name_case_insensitive`.
+3. **A person's name inside a merchant string that isn't a transfer** (e.g. the owner's name in "PAYPAL *JANET K"). Expected: scrubbed to `[PERSON]` via `owner_names`, and the guard catches it if scrubbing missed. → Task 4 `test_owner_name_inside_merchant`, Task 3 `test_guard_flags_owner_name_case_insensitive`.
 4. **The browser has no WebGL, or reduced motion is set.** Expected: the 2D panels and the accessible table show the same numbers, nothing crashes, and there's no animation under reduced motion. → Task 18 `renders 2D fallback when WebGL unavailable`, `skips tower animation under reduced motion`; Task 19 Playwright `reduced-motion snapshot`.
 5. **A malformed row in the middle of a file** (bad date or amount). Expected: the whole import aborts with the row number and column, the value is never shown, and nothing is written. → Task 5 `test_bad_amount_error_has_row_not_value`, Task 10 `test_parse_error_writes_nothing`.
 
@@ -289,7 +289,7 @@ class CleanTxn:
     - `"m5v3l9"`, `"123456"`
     - an owner name in mixed case
   - `test_find_pii_clean`, parametrized, at least 40 real-looking merchant strings: `"COSTCO WHOLESALE #535"`, `"UBER* EATS"`, `"AMAZON.CA [CARD]"`, `"TIM HORTONS 1234"`, `"PRESTO ETIK"`, `"E-TRANSFER [PERSON]"` → `[]`
-  - `test_guard_flags_owner_name_case_insensitive`: names `["Shivam Kaushik"]`, text `"PAYPAL *SHIVAM KAUSHIK"` → `[PiiHit("name")]`; a partial word `"SHIVAMX"` → no hit
+  - `test_guard_flags_owner_name_case_insensitive`: names `["Janet Doeman"]`, text `"PAYPAL *JANET DOEMAN"` → `[PiiHit("name")]`; a partial word `"JANETX"` → no hit
   - `test_short_names_ignored`: names `["K"]` → no hit on `"KFC"`
   - `test_pii_leak_error_message_has_no_value`: the message equals the exact format above and contains no digits other than the row number
   - `test_find_pii_never_raises` (Hypothesis): over `text()` with full unicode, the result is always a `list`
@@ -337,7 +337,7 @@ class CleanTxn:
     - empty string → `""`
     - whitespace only → `""`
     - the bracket tokens themselves, which are left as they are
-  - `test_owner_name_inside_merchant`: `scrub("PAYPAL *Shivam K", ["Shivam"]).text == "PAYPAL *[PERSON] K"`
+  - `test_owner_name_inside_merchant`: `scrub("PAYPAL *Janet K", ["Janet"]).text == "PAYPAL *[PERSON] K"`
   - **Property tests** (Hypothesis, built from `text()` interleaved with generated PII):
     - `test_scrub_output_passes_guard`: `find_pii(scrub(x, names).text, names) == []`. This is the core privacy property.
     - `test_scrub_idempotent`: `scrub(scrub(x).text).text == scrub(x).text`

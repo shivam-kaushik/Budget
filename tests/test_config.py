@@ -114,12 +114,12 @@ def test_relative_paths_resolved(tmp_path: Path) -> None:
 
 def test_pii_terms_adds_name_tokens_dedup() -> None:
     cfg = Config(
-        ("Shivam Kaushik", "shivam", "A B"),
-        ("kaushik", "ACME"),
+        ("Janet Doeman", "janet", "A B"),
+        ("doeman", "ACME"),
         Path("d"),
         Path("r"),
     )
-    assert cfg.pii_terms() == ("Shivam Kaushik", "shivam", "A B", "Kaushik", "ACME")
+    assert cfg.pii_terms() == ("Janet Doeman", "janet", "A B", "Doeman", "ACME")
 
 
 def test_pii_terms_drops_tokens_equal_to_scrub_tokens() -> None:

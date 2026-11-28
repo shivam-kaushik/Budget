@@ -29,7 +29,7 @@ def test_scrub_table(
 
 
 def test_owner_name_inside_merchant() -> None:
-    assert scrub("PAYPAL *Shivam K", ["Shivam"]).text == "PAYPAL *[PERSON] K"
+    assert scrub("PAYPAL *Janet K", ["Janet"]).text == "PAYPAL *[PERSON] K"
 
 
 def test_blank_name_ignored() -> None:
@@ -182,15 +182,15 @@ def test_masked_prefix_never_shields_full_card(
     assert not any(card[i : i + 8] in digits for i in range(n - 7))
 
 
-OWNER = ["Shivam Kaushik"]
-TERMS = ["Shivam Kaushik", "Shivam", "Kaushik"]
+OWNER = ["Janet Doeman"]
+TERMS = ["Janet Doeman", "Janet", "Doeman"]
 GLUED = [
-    ("shivam_kaushik", "[PERSON]"),
-    ("VENMO SHIVAM_K", "VENMO [PERSON]_K"),
-    ("SHIVAM2024", "[PERSON]2024"),
-    ("PAYPAL *SHIVAMKAUSHIK", "PAYPAL *[PERSON]"),
-    ("SHIVAM9KAUSHIK", "[PERSON]"),
-    ("SHIVAM.KAUSHIK", "[PERSON]"),
+    ("janet_doeman", "[PERSON]"),
+    ("VENMO JANET_K", "VENMO [PERSON]_K"),
+    ("JANET2024", "[PERSON]2024"),
+    ("PAYPAL *JANETDOEMAN", "PAYPAL *[PERSON]"),
+    ("JANET9DOEMAN", "[PERSON]"),
+    ("JANET.DOEMAN", "[PERSON]"),
 ]
 
 
@@ -215,7 +215,7 @@ def test_letter_edges_still_protect_merchants() -> None:
 
 @given(st.sampled_from(["", "_", "1", "99", ".", " ", "-"]), st.booleans())
 def test_name_joined_property(sep: str, lower: bool) -> None:
-    text = f"X {'Shivam' + sep + 'Kaushik'} Y"
+    text = f"X {'Janet' + sep + 'Doeman'} Y"
     text = text.lower() if lower else text
     out = scrub(text, OWNER).text
     assert out == "X [PERSON] Y"
@@ -224,7 +224,7 @@ def test_name_joined_property(sep: str, lower: bool) -> None:
 
 @given(st.sampled_from(["", "_", "1", "2024", "-"]), st.sampled_from(["", "_", "7"]))
 def test_name_digit_adjacent_property(pre: str, post: str) -> None:
-    out = scrub(f"A {pre}SHIVAM{post} B", ["Shivam"]).text
-    assert "SHIVAM" not in out
-    assert find_pii(out, ["Shivam"]) == []
-    assert scrub(out, ["Shivam"]).text == out
+    out = scrub(f"A {pre}JANET{post} B", ["Janet"]).text
+    assert "JANET" not in out
+    assert find_pii(out, ["Janet"]) == []
+    assert scrub(out, ["Janet"]).text == out

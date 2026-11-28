@@ -25,7 +25,7 @@ Edit `budget.toml` (it is git-ignored in your own copy; never commit it):
 - `owner_names`: put your real name(s). Import refuses to run while the
   `YOUR NAME` placeholder is still there.
 - `deny_terms`: add forms the name check cannot derive, such as initials or
-  truncated names (for example `SHIVAMK`).
+  truncated names (for example `JANED`).
 
 ## Use
 

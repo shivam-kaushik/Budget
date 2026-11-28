@@ -210,10 +210,10 @@ TOKEN_CASES: list[Case] = [
 ]
 
 NAME_CASES: list[Case] = [
-    ("PAYPAL *Shivam K", ["Shivam"], "PAYPAL *[PERSON] K", PERSON),
-    ("shivam kaushik amazon", ["Shivam Kaushik"], "[PERSON] AMAZON", PERSON),
-    ("SHIVAM-KAUSHIK", ["Shivam Kaushik"], "[PERSON]", PERSON),
-    ("SHIVAMS STORE", ["Shivam"], "SHIVAMS STORE", NONE),
+    ("PAYPAL *Janet K", ["Janet"], "PAYPAL *[PERSON] K", PERSON),
+    ("janet doeman amazon", ["Janet Doeman"], "[PERSON] AMAZON", PERSON),
+    ("JANET-DOEMAN", ["Janet Doeman"], "[PERSON]", PERSON),
+    ("JANETS STORE", ["Janet"], "JANETS STORE", NONE),
     ("A B C", ["A"], "A B C", NONE),
     ("JO'S DINER", ["Jo"], "[PERSON]'S DINER", PERSON),
     ("MARIA LOPEZ", ["maria", "lopez"], "[PERSON] [PERSON]", PERSON),
