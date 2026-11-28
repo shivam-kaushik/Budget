@@ -156,7 +156,8 @@ def rogers_csv(
     return _csv(ROGERS_HEADER, lines).encode()
 
 
-def ofx_file(rows: list[FakeTxn], org: str = "ROGERS BANK") -> bytes:
+def ofx_file(rows: list[FakeTxn], org: str | None = "ROGERS BANK") -> bytes:
+    fi = "" if org is None else f"<FI><ORG>{org}<FID>1</FI>"
     card = CANARIES["card"].replace(" ", "")
     trns = "".join(
         f"<STMTTRN><TRNTYPE>{'DEBIT' if t.amount_cents > 0 else 'CREDIT'}"
@@ -169,7 +170,7 @@ def ofx_file(rows: list[FakeTxn], org: str = "ROGERS BANK") -> bytes:
         "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\n"
         "CHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n"
         "<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS>"
-        f"<DTSERVER>20261127<LANGUAGE>ENG<FI><ORG>{org}<FID>1</FI></SONRS></SIGNONMSGSRSV1>\n"
+        f"<DTSERVER>20261127<LANGUAGE>ENG{fi}</SONRS></SIGNONMSGSRSV1>\n"
         "<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS>"
         f"<CCSTMTRS><CURDEF>CAD<CCACCTFROM><ACCTID>{card}</CCACCTFROM>\n"
         f"<BANKTRANLIST><DTSTART>20240101<DTEND>20261231\n{trns}</BANKTRANLIST>\n<LEDGERBAL><BALAMT>0<DTASOF>20261127</LEDGERBAL>\n"

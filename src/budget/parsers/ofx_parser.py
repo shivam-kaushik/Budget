@@ -35,7 +35,8 @@ def _read(data: bytes) -> tuple[str, list[RawRow]] | None:
                 (t for s in ofx.statements for t in s.transactions), 1
             )
         ]
-        return _source(ofx.fi.org), rows
+        # <FI> is optional in OFX; without it the source is the generic "ofx".
+        return _source((ofx.fi.org if ofx.fi is not None else None) or ""), rows
     except Exception:  # any failure must not leak statement text
         return None
 

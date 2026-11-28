@@ -123,3 +123,9 @@ def test_ofx_malformed_debug_logging_leaks_no_canary(
     with pytest.raises(ParseError):
         parse_ofx(bad)
     assert not [f for f in _FORMS if f in caplog.text.upper()]
+
+
+def test_ofx_without_fi_block_falls_back_to_generic_source() -> None:
+    source, rows = parse_ofx(ofx_file(TXNS, org=None))
+    assert source == "ofx"
+    assert len(rows) == len(TXNS)
