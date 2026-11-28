@@ -1,0 +1,12 @@
+# Header assumed; confirm against a real export (header line only, never data rows).
+name = "rogers"
+encoding = "utf-8-sig"
+skip_lines = 0
+date_column = "Date"
+date_format = "%Y-%m-%d"
+description_column = "Merchant Name"
+amount_column = "Amount"
+charge_sign = 1
+category_column = "Merchant Category Description"
+status_column = "Activity Status"
+skip_statuses = ["PENDING"]

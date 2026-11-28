@@ -1,0 +1,10 @@
+# Header assumed; confirm against a real export (header line only, never data rows).
+name = "amex_ca"
+encoding = "utf-8-sig"
+skip_lines = 0
+date_column = "Date"
+date_format = "%d %b. %Y"
+description_column = "Description"
+amount_column = "Amount"
+charge_sign = 1
+skip_statuses = []
