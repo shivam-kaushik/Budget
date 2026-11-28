@@ -2,6 +2,7 @@ import json
 from contextlib import closing
 from pathlib import Path
 
+import pytest
 from factories import API_SEED
 
 from budget.analytics import to_frame
@@ -130,3 +131,18 @@ def test_apply_review_updates_db_and_rules(seeded_cfg: Config) -> None:
     assert cats == {Category.GROCERIES}
     rules = json.loads(Path(seeded_cfg.rules_path).read_text())
     assert rules == {"ZZQX THING": "Groceries"}
+
+
+def test_apply_review_rules_failure_leaves_db_untouched(
+    seeded_cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*a: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(views, "save_user_rule", boom)
+    with closing(connect(seeded_cfg.db_path)) as conn:
+        with pytest.raises(OSError):
+            views.apply_review(
+                conn, seeded_cfg.rules_path, "ZZQX THING", Category.GROCERIES
+            )
+        assert views.review_queue(conn) == [{"merchant": "ZZQX THING", "count": 2}]

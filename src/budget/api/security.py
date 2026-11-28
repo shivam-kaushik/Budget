@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -23,6 +24,13 @@ Next = Callable[[Request], Awaitable[Response]]
 
 def add_security(app: FastAPI, dev: bool) -> None:
     allowed = {*_ORIGINS, _DEV_ORIGIN} if dev else set(_ORIGINS)
+
+    # 422 without the default "input" echo: it may be unencodable (lone
+    # surrogate -> 500) and need not be reflected back.
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> Response:
+        detail = [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
 
     # Registered first = innermost; Host and CORS checks run before it.
     @app.middleware("http")

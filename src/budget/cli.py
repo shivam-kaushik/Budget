@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import NoReturn
 
 from budget.analytics import compare_to_baseline, to_frame
-from budget.api import HOST, PORT, serve
 from budget.categorize.rules import save_user_rule
 from budget.config import Config, ConfigError, load_config
 from budget.insights import build_insights
@@ -139,10 +138,12 @@ def _summary(cfg: Config, args: argparse.Namespace) -> int:
 def _dashboard(cfg: Config, args: argparse.Namespace) -> int:
     if not (STATIC_DIR / "index.html").is_file():
         raise _UserError("web app not built. Run: make web-build")
-    url = f"http://{HOST}:{PORT}"
+    import budget.api  # lazy: other commands must not load fastapi/uvicorn
+
+    url = f"http://{budget.api.HOST}:{budget.api.PORT}"
     print(f"Budget running at {url}", flush=True)
     webbrowser.open(url)
-    serve(cfg, STATIC_DIR, dev=args.dev)
+    budget.api.serve(cfg, STATIC_DIR, dev=args.dev)
     return 0
 
 

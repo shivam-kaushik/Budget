@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, StringConstraints, field_validator
 
 from budget.analytics import to_frame
 from budget.api import views
@@ -36,7 +36,7 @@ Frame = Annotated[pd.DataFrame, Depends(_frame)]
 
 
 class ReviewIn(BaseModel):
-    merchant: str = Field(min_length=1)
+    merchant: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     category: Category
 
     @field_validator("category")
@@ -95,6 +95,7 @@ async def apply_review(body: ReviewIn, conn: Conn, request: Request) -> dict[str
     return views.apply_review(conn, cfg.rules_path, body.merchant, body.category)
 
 
+@router.get("")
 @router.get("/{rest:path}")
-async def unknown(rest: str) -> None:
+async def unknown(rest: str = "") -> None:
     raise HTTPException(404, "Not Found")  # never fall through to the SPA index

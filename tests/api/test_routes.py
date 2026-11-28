@@ -134,15 +134,17 @@ def test_review_queue(client: TestClient) -> None:
         {"merchant": "ZZQX THING", "category": "Nope"},
         {"merchant": "ZZQX THING", "category": "Uncategorized"},
         {"merchant": "", "category": "Groceries"},
+        {"merchant": "   ", "category": "Groceries"},
         {"merchant": "ZZQX THING"},
         {"category": "Groceries"},
     ],
 )
 def test_post_review_unknown_category_422(
-    client: TestClient, body: dict[str, str]
+    client: TestClient, seeded_cfg: Config, body: dict[str, str]
 ) -> None:
     assert client.post("/api/review", json=body).status_code == 422
     assert client.get("/api/review").json() == [{"merchant": "ZZQX THING", "count": 2}]
+    assert not seeded_cfg.rules_path.exists()
 
 
 def test_post_review_ok_recategorizes(client: TestClient, seeded_cfg: Config) -> None:
@@ -189,7 +191,7 @@ def test_spa_fallback_serves_index(seeded_cfg: Config, static: Path) -> None:
 
 def test_api_unknown_route_404_not_index(seeded_cfg: Config, static: Path) -> None:
     c = api_client(seeded_cfg, static)
-    for path in ("/api/nope", "/api/", "/api/months/extra"):
+    for path in ("/api", "/api/nope", "/api/", "/api/months/extra"):
         r = c.get(path)
         assert (r.status_code, r.json()) == (404, {"detail": "Not Found"})
         assert "INDEX" not in r.text
@@ -207,3 +209,21 @@ def test_static_non_404_errors_not_masked_by_index(
     r = api_client(seeded_cfg, static).post("/assets/app.js", json={})
     assert r.status_code == 405
     assert "INDEX" not in r.text
+
+
+def test_post_review_strips_merchant(client: TestClient) -> None:
+    r = client.post(
+        "/api/review", json={"merchant": "  ZZQX THING ", "category": "Groceries"}
+    )
+    assert r.json() == {"updated": 2}
+
+
+def test_post_review_lone_surrogate_422(client: TestClient, seeded_cfg: Config) -> None:
+    r = client.post(
+        "/api/review",
+        content=b'{"merchant": "\\ud800X", "category": "Groceries"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 422
+    assert "input" not in r.json()["detail"][0]
+    assert not seeded_cfg.rules_path.exists()

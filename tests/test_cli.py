@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -318,7 +320,7 @@ def _fake_serve(
     served: list[tuple[object, ...]] = []
     opened: list[str] = []
     monkeypatch.setattr(
-        budget.cli, "serve", lambda cfg, d, dev: served.append((cfg, d, dev))
+        "budget.api.serve", lambda cfg, d, dev: served.append((cfg, d, dev))
     )
     monkeypatch.setattr(budget.cli.webbrowser, "open", opened.append)
     return served, opened
@@ -355,3 +357,14 @@ def test_dashboard_missing_config_exit_1(
     (dist / "index.html").write_text("x")
     assert run(tmp_path / "nope.toml", "dashboard") == 1
     assert capsys.readouterr().err == "error: config file not found\n"
+
+
+def test_cli_import_does_not_load_fastapi() -> None:
+    code = (
+        "import sys, budget.cli; "
+        "print('fastapi' in sys.modules, 'uvicorn' in sys.modules)"
+    )
+    out = subprocess.run(  # noqa: S603 - fixed argv, no untrusted input
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout
+    assert out == "False False\n"

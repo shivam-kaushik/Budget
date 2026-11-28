@@ -93,6 +93,7 @@ def review_queue(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 def apply_review(
     conn: sqlite3.Connection, rules_path: Path, merchant: str, category: Category
 ) -> dict[str, int]:
-    updated = set_category(conn, merchant, category)
+    # Rule first: a failed rules write must leave the DB untouched.
     save_user_rule(rules_path, merchant, category)
+    updated = set_category(conn, merchant, category)
     return {"updated": updated}
