@@ -58,9 +58,10 @@ export interface ReviewItem {
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === "number";
+const isInt = (v: unknown): v is number => Number.isInteger(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
-const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
+const isPctOrNull = (v: unknown): v is number | null =>
+  v === null || (typeof v === "number" && Number.isFinite(v));
 const arrayOf =
   <T>(item: (v: unknown) => v is T) =>
   (v: unknown): v is T[] =>
@@ -73,28 +74,28 @@ export const isCategory = (v: unknown): v is Category =>
 const isCategoryDelta = (v: unknown): v is CategoryDelta =>
   isRec(v) &&
   isCategory(v.category) &&
-  isNum(v.current_cents) &&
-  isNum(v.baseline_cents) &&
-  isNumOrNull(v.delta_pct);
+  isInt(v.current_cents) &&
+  isInt(v.baseline_cents) &&
+  isPctOrNull(v.delta_pct);
 const isInsight = (v: unknown): v is Insight => isRec(v) && isStr(v.kind) && isStr(v.text);
 const isTrendSeries = (v: unknown): v is TrendSeries =>
-  isRec(v) && isCategory(v.category) && arrayOf(isNum)(v.values_cents);
+  isRec(v) && isCategory(v.category) && arrayOf(isInt)(v.values_cents);
 const isMerchantRow = (v: unknown): v is MerchantRow =>
-  isRec(v) && isStr(v.merchant) && isNum(v.count) && isNum(v.total_cents);
+  isRec(v) && isStr(v.merchant) && isInt(v.count) && isInt(v.total_cents);
 const isSubscription = (v: unknown): v is Subscription =>
   isRec(v) &&
   isStr(v.merchant) &&
-  isNum(v.typical_cents) &&
+  isInt(v.typical_cents) &&
   isStr(v.cadence) &&
   isStr(v.last_date);
 const isReviewItem = (v: unknown): v is ReviewItem =>
-  isRec(v) && isStr(v.merchant) && isNum(v.count);
+  isRec(v) && isStr(v.merchant) && isInt(v.count);
 
 export const isOverview = (v: unknown): v is Overview =>
   isRec(v) &&
   isStr(v.month) &&
-  isNum(v.total_cents) &&
-  isNumOrNull(v.vs_baseline_pct) &&
+  isInt(v.total_cents) &&
+  isPctOrNull(v.vs_baseline_pct) &&
   arrayOf(isCategoryDelta)(v.by_category) &&
   arrayOf(isInsight)(v.insights);
 export const isTrends = (v: unknown): v is Trends =>
@@ -102,4 +103,4 @@ export const isTrends = (v: unknown): v is Trends =>
 export const isMerchantRows = arrayOf(isMerchantRow);
 export const isSubscriptions = arrayOf(isSubscription);
 export const isReviewItems = arrayOf(isReviewItem);
-export const isUpdated = (v: unknown): v is { updated: number } => isRec(v) && isNum(v.updated);
+export const isUpdated = (v: unknown): v is { updated: number } => isRec(v) && isInt(v.updated);

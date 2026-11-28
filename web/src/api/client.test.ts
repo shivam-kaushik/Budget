@@ -140,6 +140,11 @@ describe("client", () => {
     expect(await postReview("ZZQX THING", "Dining")).toEqual({ updated: 2 });
   });
 
+  it("postReview rejects a non-integer updated", async () => {
+    server.use(http.post("*/api/review", () => HttpResponse.json({ updated: 1.5 })));
+    await expect(postReview("A", "Dining")).rejects.toMatchObject({ status: 0 });
+  });
+
   it("postReview 422 throws ApiError", async () => {
     server.use(http.post("*/api/review", () => new HttpResponse("detail", { status: 422 })));
     await expect(postReview("A", "Uncategorized")).rejects.toMatchObject({ status: 422 });

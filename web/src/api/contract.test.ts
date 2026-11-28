@@ -63,6 +63,12 @@ describe("guard edge cases", () => {
     expect(isOverview({ ...overview, by_category: [{ ...overview.by_category[0], category: "Nope" }] })).toBe(false);
     expect(isOverview({ ...overview, insights: [{ kind: 1, text: "x" }] })).toBe(false);
     expect(isOverview({ ...overview, by_category: "x" })).toBe(false);
+    expect(isOverview({ ...overview, total_cents: Number.NaN })).toBe(false);
+    expect(isOverview({ ...overview, vs_baseline_pct: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(isSubscriptions([{ ...subscriptions[0], typical_cents: 1.5 }])).toBe(false);
+    expect(isMerchantRows([{ ...merchants[0], count: 1.5 }])).toBe(false);
+    expect(isMerchantRows([{ ...merchants[0], total_cents: Number.NaN }])).toBe(false);
+    expect(isTrends({ ...trends, series: [{ category: "Dining", values_cents: [0.5] }] })).toBe(false);
     expect(isTrends({ ...trends, months: [1] })).toBe(false);
     expect(isTrends({ ...trends, series: [{ category: "Dining", values_cents: ["a"] }] })).toBe(false);
     expect(isMerchantRows({})).toBe(false);
