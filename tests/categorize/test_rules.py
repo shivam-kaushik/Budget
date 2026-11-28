@@ -37,6 +37,8 @@ DEFAULT_CASES: dict[C, list[str]] = {
     ],
     C.DINING: [
         "UBER EATS TORONTO",
+        "UBER* EATS",
+        "UBER *EATS TORONTO",
         "UBEREATS",
         "DOORDASH*ORDER",
         "SKIP THE DISHES",
@@ -60,6 +62,7 @@ DEFAULT_CASES: dict[C, list[str]] = {
     ],
     C.TRANSIT: [
         "UBER TRIP",
+        "UBER* TRIP",
         "UBER* TRIP HELP.UBER.COM",
         "LYFT RIDE",
         "PRESTO FARE",
@@ -79,6 +82,8 @@ DEFAULT_CASES: dict[C, list[str]] = {
         "ULTRAMAR 4",
         "HUSKY 2",
         "CANADIAN TIRE GAS BAR",
+        "COSTCO GAS #535",
+        "COSTCO* GAS",
         "GAS BAR 4",
         "PARKING LOT 5",
         "IMPARK 8",
@@ -296,3 +301,19 @@ def test_save_is_atomic(tmp_rules_path: Path, monkeypatch: pytest.MonkeyPatch) -
 @given(st.text(), st.text(), st.one_of(st.none(), st.text()))
 def test_categorize_total(desc: str, merchant: str, bank: str | None) -> None:
     assert isinstance(categorize(desc, merchant, bank, {}), C)
+
+
+def test_costco_gas_vs_groceries() -> None:
+    assert categorize("COSTCO GAS #535", "X", None, {}) == C.CAR_GAS
+    assert categorize("COSTCO WHOLESALE #535", "X", None, {}) == C.GROCERIES
+    assert categorize("COSTCO GASTRO", "X", None, {}) == C.GROCERIES
+
+
+def test_bank_category_word_start() -> None:
+    assert categorize("ZZZ", "ZZZ", "Heating & Plumbing", {}) == C.UNCATEGORIZED
+    assert categorize("ZZZ", "ZZZ", "Fast Food", {}) == C.DINING
+
+
+def test_bank_category_utilities_before_gas() -> None:
+    assert categorize("ZZZ", "ZZZ", "Utilities - Natural Gas", {}) == C.BILLS
+    assert categorize("ZZZ", "ZZZ", "Gas Stations", {}) == C.CAR_GAS

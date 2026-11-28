@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -52,6 +53,7 @@ def categorize(
     if bank_category is not None:
         low = bank_category.lower()
         for kw, cat in BANK_CATEGORY_MAP:
-            if kw in low:
+            # Word start only: "Heating" must not hit "eating".
+            if re.search(rf"(?<![a-z]){re.escape(kw)}", low):
                 return cat
     return Category.UNCATEGORIZED

@@ -82,6 +82,7 @@ _KEYWORDS: list[tuple[C, list[str]]] = [
             "IMPARK",
             "GREEN P",
             "407 ETR",
+            "COSTCO GAS",
         ],
     ),
     (
@@ -186,9 +187,16 @@ _KEYWORDS: list[tuple[C, list[str]]] = [
 ]
 
 
+# COSTCO GAS is fuel, not groceries.
+_SUFFIX = {"COSTCO": r"(?![\s*]+GAS(?![A-Z]))"}
+
+
 def _keyword_rule(words: list[str]) -> re.Pattern[str]:
     # Letter-only lookarounds (not \b) so "SHELL12345" matches but "SHELLS" doesn't.
-    alt = "|".join(re.escape(w) for w in words)
+    # A space also matches "*" (scrubbed text keeps it: "UBER* EATS").
+    alt = "|".join(
+        re.escape(w).replace("\\ ", r"[\s*]+") + _SUFFIX.get(w, "") for w in words
+    )
     return re.compile(rf"(?<![A-Z])(?:{alt})(?![A-Z])")
 
 
@@ -206,6 +214,9 @@ BANK_CATEGORY_MAP: list[tuple[str, C]] = [
     ("transit", C.TRANSIT),
     ("transportation", C.TRANSIT),
     ("taxi", C.TRANSIT),
+    ("utilit", C.BILLS),
+    ("telecom", C.BILLS),
+    ("cable", C.BILLS),
     ("gas", C.CAR_GAS),
     ("service station", C.CAR_GAS),
     ("automotive", C.CAR_GAS),
@@ -218,9 +229,6 @@ BANK_CATEGORY_MAP: list[tuple[str, C]] = [
     ("drug", C.HEALTH),
     ("medical", C.HEALTH),
     ("dental", C.HEALTH),
-    ("utilit", C.BILLS),
-    ("telecom", C.BILLS),
-    ("cable", C.BILLS),
     ("entertainment", C.ENTERTAINMENT),
     ("theat", C.ENTERTAINMENT),
     ("recreation", C.ENTERTAINMENT),
