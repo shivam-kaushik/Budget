@@ -1,5 +1,6 @@
 import sqlite3
 import stat
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from typing import cast
@@ -33,27 +34,27 @@ def mk(
 
 
 def test_identical_rows_in_one_file_both_kept(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    row = (date(2025, 1, 1), 500, "COFFEE")
-    txns = mk([row, row])
-    assert txns[0].id != txns[1].id
-    assert insert_txns(conn, txns) == (2, 0)
-    assert insert_txns(conn, txns) == (0, 2)
+    with closing(connect(tmp_db_path)) as conn:
+        row = (date(2025, 1, 1), 500, "COFFEE")
+        txns = mk([row, row])
+        assert txns[0].id != txns[1].id
+        assert insert_txns(conn, txns) == (2, 0)
+        assert insert_txns(conn, txns) == (0, 2)
 
 
 @given(fake_txns)
 def test_reimport_adds_zero(fakes: list) -> None:  # type: ignore[type-arg]
-    conn = connect(Path(":memory:"))
-    txns = mk([(f.date, f.amount_cents, f.merchant) for f in fakes])
-    insert_txns(conn, txns)
-    assert insert_txns(conn, txns)[0] == 0
+    with closing(connect(Path(":memory:"))) as conn:
+        txns = mk([(f.date, f.amount_cents, f.merchant) for f in fakes])
+        insert_txns(conn, txns)
+        assert insert_txns(conn, txns)[0] == 0
 
 
 def test_pragmas_set(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
-    assert conn.execute("PRAGMA secure_delete").fetchone()[0] == 1
-    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    with closing(connect(tmp_db_path)) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+        assert conn.execute("PRAGMA secure_delete").fetchone()[0] == 1
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
 
 def test_db_file_mode_0600(tmp_db_path: Path) -> None:
@@ -71,63 +72,63 @@ def test_loose_existing_file_tightened(tmp_db_path: Path) -> None:
 
 
 def test_fetch_roundtrip_types(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    txns = mk([(date(2025, 2, 3), -700, "REFUND SHOP")], Category.SHOPPING)
-    insert_txns(conn, txns)
-    assert fetch_txns(conn) == txns
+    with closing(connect(tmp_db_path)) as conn:
+        txns = mk([(date(2025, 2, 3), -700, "REFUND SHOP")], Category.SHOPPING)
+        insert_txns(conn, txns)
+        assert fetch_txns(conn) == txns
 
 
 def test_set_category_updates_all_rows_for_merchant(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    insert_txns(
-        conn,
-        mk(
-            [
-                (date(2025, 1, 1), 1, "AAA"),
-                (date(2025, 1, 2), 2, "AAA"),
-                (date(2025, 1, 3), 3, "BBB"),
-            ]
-        ),
-    )
-    assert set_category(conn, "AAA", Category.DINING) == 2
-    cats = {t.merchant: t.category for t in fetch_txns(conn)}
-    assert cats == {"AAA": Category.DINING, "BBB": Category.UNCATEGORIZED}
+    with closing(connect(tmp_db_path)) as conn:
+        insert_txns(
+            conn,
+            mk(
+                [
+                    (date(2025, 1, 1), 1, "AAA"),
+                    (date(2025, 1, 2), 2, "AAA"),
+                    (date(2025, 1, 3), 3, "BBB"),
+                ]
+            ),
+        )
+        assert set_category(conn, "AAA", Category.DINING) == 2
+        cats = {t.merchant: t.category for t in fetch_txns(conn)}
+        assert cats == {"AAA": Category.DINING, "BBB": Category.UNCATEGORIZED}
 
 
 def test_uncategorized_merchants_order(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    d = date(2025, 1, 1)
-    insert_txns(
-        conn,
-        mk([(d, 1, "BBB"), (d, 2, "AAA"), (d, 3, "CCC"), (d, 4, "CCC")])
-        + mk([(d, 5, "DDD")], Category.DINING),
-    )
-    assert uncategorized_merchants(conn) == [("CCC", 2), ("AAA", 1), ("BBB", 1)]
+    with closing(connect(tmp_db_path)) as conn:
+        d = date(2025, 1, 1)
+        insert_txns(
+            conn,
+            mk([(d, 1, "BBB"), (d, 2, "AAA"), (d, 3, "CCC"), (d, 4, "CCC")])
+            + mk([(d, 5, "DDD")], Category.DINING),
+        )
+        assert uncategorized_merchants(conn) == [("CCC", 2), ("AAA", 1), ("BBB", 1)]
 
 
 def test_has_rows_in_range(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    insert_txns(conn, mk([(date(2025, 1, 10), 1, "A")]))
-    assert has_rows_in_range(conn, "s", date(2025, 1, 10), date(2025, 1, 20))
-    assert has_rows_in_range(conn, "s", date(2025, 1, 1), date(2025, 1, 10))
-    assert not has_rows_in_range(conn, "s", date(2025, 1, 11), date(2025, 1, 20))
-    assert not has_rows_in_range(conn, "s", date(2025, 1, 1), date(2025, 1, 9))
-    assert not has_rows_in_range(conn, "other", date(2025, 1, 1), date(2025, 1, 20))
+    with closing(connect(tmp_db_path)) as conn:
+        insert_txns(conn, mk([(date(2025, 1, 10), 1, "A")]))
+        assert has_rows_in_range(conn, "s", date(2025, 1, 10), date(2025, 1, 20))
+        assert has_rows_in_range(conn, "s", date(2025, 1, 1), date(2025, 1, 10))
+        assert not has_rows_in_range(conn, "s", date(2025, 1, 11), date(2025, 1, 20))
+        assert not has_rows_in_range(conn, "s", date(2025, 1, 1), date(2025, 1, 9))
+        assert not has_rows_in_range(conn, "other", date(2025, 1, 1), date(2025, 1, 20))
 
 
 def test_insert_is_atomic(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    good, bad = mk([(date(2025, 1, 1), 1, "A"), (date(2025, 1, 2), 2, "B")])
-    bad = CleanTxn(bad.id, "s", bad.date, "B", "B", 2**70, Category.DINING)
-    with pytest.raises(OverflowError):
-        insert_txns(conn, [good, bad])
-    assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
+    with closing(connect(tmp_db_path)) as conn:
+        good, bad = mk([(date(2025, 1, 1), 1, "A"), (date(2025, 1, 2), 2, "B")])
+        bad = CleanTxn(bad.id, "s", bad.date, "B", "B", 2**70, Category.DINING)
+        with pytest.raises(OverflowError):
+            insert_txns(conn, [good, bad])
+        assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
 
 
 def test_insert_constraint_violation_raises_and_rolls_back(tmp_db_path: Path) -> None:
-    conn = connect(tmp_db_path)
-    good, bad = mk([(date(2025, 1, 1), 1, "A"), (date(2025, 1, 2), 2, "B")])
-    bad = CleanTxn(bad.id, "s", bad.date, cast(str, None), "B", 2, Category.DINING)
-    with pytest.raises(sqlite3.IntegrityError):
-        insert_txns(conn, [good, bad])
-    assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
+    with closing(connect(tmp_db_path)) as conn:
+        good, bad = mk([(date(2025, 1, 1), 1, "A"), (date(2025, 1, 2), 2, "B")])
+        bad = CleanTxn(bad.id, "s", bad.date, cast(str, None), "B", 2, Category.DINING)
+        with pytest.raises(sqlite3.IntegrityError):
+            insert_txns(conn, [good, bad])
+        assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0

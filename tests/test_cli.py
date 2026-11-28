@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -152,8 +153,8 @@ def test_review_assigns_and_persists_rule(
     assert "ZZQX THING -> Groceries (2 updated)" in out
     root = conf.parent
     assert load_user_rules(root / "data/rules.json")["ZZQX THING"] == Category.GROCERIES
-    conn = connect(root / "data/budget.db")
-    assert sum(t.category == Category.GROCERIES for t in fetch_txns(conn)) == 4
+    with closing(connect(root / "data/budget.db")) as conn:
+        assert sum(t.category == Category.GROCERIES for t in fetch_txns(conn)) == 4
 
 
 def test_review_skip_and_quit(

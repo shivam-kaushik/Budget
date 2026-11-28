@@ -36,6 +36,8 @@ dev = [
 [tool.pytest.ini_options]
 addopts = "--disable-socket --allow-unix-socket --cov=budget --cov-branch --cov-report=term-missing --cov-fail-under=100 --strict-markers"
 testpaths = ["tests"]
+# Unclosed sqlite connections surface as unraisable ResourceWarnings; fail on them.
+filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 
 [tool.coverage.report]
 exclude_also = ['if __name__ == "__main__":']
