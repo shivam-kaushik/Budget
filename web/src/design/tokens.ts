@@ -98,7 +98,16 @@ export const type = {
   weight: { regular: 400, medium: 500, strong: 650 },
 } as const;
 
-export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48, 8: 64 } as const;
+export const space = {
+  1: 4,
+  2: 8,
+  3: 12,
+  4: 16,
+  5: 24,
+  6: 32,
+  7: 48,
+  8: 64,
+} as const;
 export const radius = { sm: 4, md: 8, lg: 12, pill: 999 } as const;
 export const elevation = {
   light: {
@@ -106,12 +115,16 @@ export const elevation = {
     2: "0 4px 12px rgba(26, 29, 35, 0.08), 0 1px 3px rgba(26, 29, 35, 0.06)",
   },
   // Dark mode lifts with the `raised` surface plus a hairline border, not shadow.
-  dark: { 1: "0 0 0 1px rgba(255, 255, 255, 0.04)", 2: "0 0 0 1px rgba(255, 255, 255, 0.07)" },
+  dark: {
+    1: "0 0 0 1px rgba(255, 255, 255, 0.04)",
+    2: "0 0 0 1px rgba(255, 255, 255, 0.07)",
+  },
 } as const;
 
 export const motion = {
   towerMs: 600,
   towerStaggerMs: 30,
+  towerStaggerCapMs: 360,
   towerEasing: [0.22, 1, 0.36, 1],
   hoverMs: 120,
   hoverEmissiveIntensity: 0.35,
@@ -130,9 +143,18 @@ export const scene = {
   maxHeight: 10,
   spacing: 1.6,
   footprint: 1.0,
+  minHeight: 0.05,
+  foundationHeight: 0.04,
   excludedOpacity: 0.35,
   roughness: 0.55,
   metalness: 0.05,
   keyLight: { elevationDeg: 50, azimuthDeg: -35, intensity: 1.6 },
   hemiIntensity: { light: 0.9, dark: 0.55 },
+  shadowOpacity: { light: 0.25, dark: 0.4 },
+  shadowMapSize: 1024,
+  orbit: {
+    elevationDeg: { min: 15, max: 60 },
+    azimuthDeg: { min: -45, max: 45 },
+    zoom: { min: 0.6, max: 1.5 },
+  },
 } as const;

@@ -17,10 +17,16 @@ test("categories match the API contract fixture", () => {
   expect([...CATEGORIES]).toEqual(categories);
 });
 
-test.each(["light", "dark"] as const)("%s: every category colour has >=3:1 vs bg", (name) => {
-  const t = themes[name];
-  expect(Object.keys(t.category)).toEqual(categories);
-  for (const hex of Object.values(t.category)) expect(ratio(hex, t.bg)).toBeGreaterThanOrEqual(3);
-  expect(ratio(t.text, t.bg)).toBeGreaterThanOrEqual(7);
-  expect(ratio(t.textMuted, t.bg)).toBeGreaterThanOrEqual(4.5);
-});
+test.each(["light", "dark"] as const)(
+  "%s: every category colour has >=3:1 vs bg and ground",
+  (name) => {
+    const t = themes[name];
+    expect(Object.keys(t.category)).toEqual(categories);
+    for (const hex of Object.values(t.category)) {
+      expect(ratio(hex, t.bg)).toBeGreaterThanOrEqual(3);
+      expect(ratio(hex, t.ground)).toBeGreaterThanOrEqual(3);
+    }
+    expect(ratio(t.text, t.bg)).toBeGreaterThanOrEqual(7);
+    expect(ratio(t.textMuted, t.bg)).toBeGreaterThanOrEqual(4.5);
+  },
+);

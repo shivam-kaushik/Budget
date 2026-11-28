@@ -37,7 +37,7 @@ Rule: text uses only text tokens. Text never uses a category colour. A coloured 
 
 ### 2.2 Category colours (13)
 
-The order is the API order (`categories.json`). The city lays towers out in this order, in one row, so neighbours in this list are neighbours in space.
+The order is the API order (`categories.json`). The city sorts towers by spend, so list neighbours are not space neighbours.
 
 | Category | Light | ratio vs `#f4f2ee` | Dark | ratio vs `#0f1216` |
 |---|---|---|---|---|
@@ -113,8 +113,8 @@ All 26 colours also clear 3:1 against their theme's `ground` (lowest: light `#7d
 ### 5.1 Camera
 
 - Perspective camera. Field of view: **35°**. Elevation: **30°** above the ground plane. Azimuth: **−20°**, a slight three-quarter view so tower faces read.
-- Distance fits the full row (13 towers) with a 10% margin at the canvas aspect ratio.
-- Orbit is limited:
+- Distance fits every tower's bounding box (footprint plus height) with a 10% margin, at 16:9 and at 1:1 (`cameraFor` in `src/scene/layout.ts`).
+- Orbit is limited (`scene.orbit`):
   - elevation 15°–60°
   - azimuth ±45°
   - no panning below the ground
@@ -123,18 +123,18 @@ All 26 colours also clear 3:1 against their theme's `ground` (lowest: light `#7d
 
 ### 5.2 Layout
 
-- One row, in category order. The x positions are `(i - 6) * spacing` with **spacing = 1.6** world units, so the row spans x = −9.6 to 9.6.
+- A near-square grid (`ceil(sqrt(n))` columns, filled row by row), towers sorted by current spend, largest first. **spacing = 1.6** world units. The grid is shifted so the centroid of the occupied cells is at the origin.
 - Tower footprint: **1.0 × 1.0** units. The gap between towers is 0.6.
-- Height = `current_cents / max(current_cents across categories) * maxHeight`, with **maxHeight = 10**. Use a linear `d3-scale`.
-- A zero-spend category gets a 0.04-high "foundation slab" so its slot stays visible and clickable.
+- Height = `current_cents / max(current_cents across categories) * maxHeight`, with **maxHeight = 10**. A non-zero spend is at least `minHeight` **0.05** high. A zero or negative (net refund) spend has height 0.
+- A zero-spend category gets a `foundationHeight` **0.04**-high "foundation slab" so its slot stays visible and clickable.
 - Labels: the category name sits on the ground in front of each tower (`xs`, `textMuted`), via drei `Text` or an HTML overlay. The value appears on hover or focus.
 
 ### 5.3 Lighting
 
 - One `hemisphereLight`: sky = `bg`, ground = `ground`. Intensity 0.9 in light mode, 0.55 in dark mode.
 - One directional key light: elevation 50°, azimuth −35°, intensity 1.6.
-  - It casts soft shadows onto the ground plane only (PCF soft, 1024² map).
-  - Shadow opacity is about 0.25 in light mode and 0.4 in dark mode.
+  - It casts soft shadows onto the ground plane only (PCF soft, `shadowMapSize` 1024² map).
+  - Shadow opacity (`shadowOpacity`) is 0.25 in light mode and 0.4 in dark mode.
 - No point lights, no bloom, no post-processing, no environment HDRI (it would be a remote or extra asset).
 
 ### 5.4 Materials
@@ -160,7 +160,7 @@ Motion exists only to show a change of state, to keep spatial continuity, or to 
 
 | What | Duration | Easing | Notes |
 |---|---|---|---|
-| Tower height on month change | `towerMs` **600ms** | `towerEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | interpolate scale-y from the old height to the new height; stagger **30ms** per index, left to right (max 360ms) |
+| Tower height on month change | `towerMs` **600ms** | `towerEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | interpolate scale-y from the old height to the new height; stagger **30ms** per index, left to right (`towerStaggerCapMs`, max 360ms) |
 | Hover emissive in/out | `hoverMs` **120ms** | linear | emissive colour = category colour, intensity 0 → **0.35** |
 | Scrubber thumb and track fill | `scrubberMs` **180ms** | `scrubberEasing` **cubic-bezier(0.4, 0, 0.2, 1)** | dragging tracks the pointer 1:1 with no easing; easing applies only on keyboard or click jumps |
 | Panel content swap / enter | `panelMs` **240ms** | `panelEasing` **cubic-bezier(0.22, 1, 0.36, 1)** | opacity 0→1 plus translateY 8px→0; transform and opacity only |
