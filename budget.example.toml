@@ -1,0 +1,4 @@
+owner_names = ["YOUR NAME"]
+deny_terms = []
+db_path = "data/budget.db"
+rules_path = "data/rules.json"

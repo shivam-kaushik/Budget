@@ -1,0 +1,56 @@
+[project]
+name = "budget"
+version = "0.1.0"
+description = "Local-only, privacy-first personal budget"
+authors = [
+    { name = "Shivam Kaushik", email = "56489671+shivam-kaushik@users.noreply.github.com" }
+]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.165.0",
+    "ofxtools>=1.1.2",
+    "pandas>=3.1.1",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+budget = "budget.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "hypothesis>=6.170.23",
+    "mutmut>=3.8.1",
+    "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-socket>=0.8.1",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+addopts = "--disable-socket --cov=budget --cov-branch --cov-report=term-missing --cov-fail-under=100 --strict-markers"
+testpaths = ["tests"]
+
+[tool.coverage.report]
+exclude_also = ['if __name__ == "__main__":']
+
+[tool.mypy]
+strict = true
+
+[tool.ruff]
+extend-exclude = [".superpowers", "docs", ".claude-flow", ".swarm"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mutmut]
+paths_to_mutate = ["src/budget/"]
