@@ -80,7 +80,7 @@ def test_bad_amount_error_has_row_not_value() -> None:
         parse_csv("\r\n".join(lines).encode(), AMEX)
     assert str(e.value) == "could not parse Amount in row 4"
     assert e.value.__cause__ is None
-    assert e.value.__suppress_context__
+    assert e.value.__context__ is None
 
 
 def test_bad_date_error() -> None:
@@ -133,3 +133,44 @@ def test_csv_roundtrip(txns: list[FakeTxn]) -> None:
         assert [r.amount_cents for r in rows] == [t.amount_cents for t in txns]
         assert [r.date for r in rows] == [t.date for t in txns]
         assert sum(r.amount_cents for r in rows) == sum(t.amount_cents for t in txns)
+
+
+def _chain(e: BaseException | None) -> list[BaseException]:
+    out = []
+    while e is not None:
+        out.append(e)
+        e = e.__cause__ or e.__context__
+    return out
+
+
+@pytest.mark.parametrize("bad", ["date", "amount"])
+def test_parse_error_chain_has_no_content(bad: str) -> None:
+    canary = CANARIES["name"]
+    date_cell = canary if bad == "date" else "01 Mar. 2026"
+    amt = canary if bad == "amount" else "1.00"
+    row = [date_cell, "", "X", "", "", amt, "", "", ""]
+    with pytest.raises(ParseError) as e:
+        parse_csv(_csv(",".join(AMEX_HEADER), ",".join(row)), AMEX)
+    err = e.value
+    assert err.__context__ is None
+    assert err.__cause__ is None
+    assert canary not in str(err) + repr(err)
+
+
+def test_invalid_encoding_is_static_error() -> None:
+    with pytest.raises(UnknownFormatError) as e:
+        parse_csv(b"\xff\xfe\xfa\xfb", AMEX)
+    assert str(e.value) == "statement is not valid utf-8-sig"
+    assert e.value.__context__ is None
+    assert e.value.__cause__ is None
+
+
+@pytest.mark.parametrize("where", ["header", "row"])
+def test_csv_error_is_static(where: str) -> None:
+    hdr = ",".join(AMEX_HEADER)
+    big = "Z" * 200_000  # over csv field_size_limit
+    data = f"{hdr}\r\nA,{big}\r\n" if where == "row" else f"{big}\r\n"
+    with pytest.raises(UnknownFormatError) as e:
+        parse_csv(data.encode(), AMEX)
+    assert str(e.value) == "statement is not valid CSV"
+    assert e.value.__context__ is None

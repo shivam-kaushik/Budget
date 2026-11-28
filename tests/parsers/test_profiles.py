@@ -46,3 +46,26 @@ def test_profile_toml_optional_defaults() -> None:
 def test_profiles_are_packaged() -> None:
     names = {r.name for r in (files("budget.parsers") / "profiles").iterdir()}
     assert {"amex_ca.toml", "rogers.toml"} <= names
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("charge_sign = 1", "charge_sign = 2"),
+        ("charge_sign = 1", "charge_sign = true"),
+        ("charge_sign = 1", 'charge_sign = "1"'),
+        ("skip_lines = 0", "skip_lines = -1"),
+        ("skip_lines = 0", "skip_lines = false"),
+        ('name = "x"', "name = 5"),
+        ("skip_statuses = []", 'skip_statuses = "PENDING"'),
+        ("skip_statuses = []", "skip_statuses = [1]"),
+    ],
+)
+def test_profile_toml_rejects_bad_values(old: str, new: str) -> None:
+    with pytest.raises(ValueError, match="invalid profile value"):
+        profile_from_toml(BASE.replace(old, new))
+
+
+def test_profile_toml_rejects_bad_optional_type() -> None:
+    with pytest.raises(ValueError, match="invalid profile value"):
+        profile_from_toml(BASE + "status_column = 3\n")
