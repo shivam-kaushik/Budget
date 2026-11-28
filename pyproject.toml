@@ -55,7 +55,17 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 "tests/**" = ["S101"]
 
 [tool.mutmut]
-paths_to_mutate = ["src/budget/"]
+source_paths = ["src/budget/"]
+# Tests read these repo files; the fixtures dir comes first so its copytree
+# creates mutants/web/ before the plain-file copy of web/package.json.
+also_copy = [
+    "web/src/api/__fixtures__",
+    "web/package.json",
+    ".gitignore",
+    "budget.example.toml",
+]
+# Mutant runs execute test subsets, so the 100% coverage gate cannot apply.
+pytest_add_cli_args = ["--no-cov"]
 
 [[tool.mypy.overrides]]
 module = "ofxtools.*"

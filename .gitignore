@@ -22,3 +22,4 @@ mutants/
 web/.vitest/
 web/playwright-report/
 web/blob-report/
+web/.stryker-tmp/
