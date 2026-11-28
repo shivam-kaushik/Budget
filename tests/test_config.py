@@ -39,7 +39,9 @@ def test_defaults(tmp_path: Path) -> None:
 
 
 def test_missing_config_raises(tmp_path: Path) -> None:
-    _raises(tmp_path / "nope.toml")
+    missing = tmp_path / "nope.toml"
+    msg = str(_raises(missing))
+    assert msg == f"config file not found: {missing} (set it with --config PATH)"
 
 
 def test_invalid_toml_raises(tmp_path: Path) -> None:

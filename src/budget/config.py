@@ -48,7 +48,7 @@ def _parse(path: Path) -> Config | str:
     try:
         d = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return "config file not found"
+        return f"config file not found: {path} (set it with --config PATH)"
     except (tomllib.TOMLDecodeError, UnicodeDecodeError):
         return "config file is not valid TOML"
     if d.keys() - _KEYS:

@@ -105,8 +105,11 @@ def test_import_unknown_format_exit_1(
 def test_import_missing_config_exit_1(
     tmp_path: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert run(tmp_path / "nope.toml", "import", str(stmt)) == 1
-    assert capsys.readouterr().err == "error: config file not found\n"
+    missing = tmp_path / "nope.toml"
+    assert run(missing, "import", str(stmt)) == 1
+    assert capsys.readouterr().err == (
+        f"error: config file not found: {missing} (set it with --config PATH)\n"
+    )
 
 
 def test_import_missing_file_exit_1(
@@ -358,8 +361,9 @@ def test_dashboard_missing_config_exit_1(
     tmp_path: Path, dist: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (dist / "index.html").write_text("x")
-    assert run(tmp_path / "nope.toml", "dashboard") == 1
-    assert capsys.readouterr().err == "error: config file not found\n"
+    missing = tmp_path / "nope.toml"
+    assert run(missing, "dashboard") == 1
+    assert "config file not found: " in capsys.readouterr().err
 
 
 def test_cli_import_does_not_load_fastapi() -> None:
@@ -448,3 +452,17 @@ def test_config_defaults_to_budget_toml_in_cwd(
     monkeypatch.chdir(conf.parent)
     assert main(["summary"]) == 0
     assert capsys.readouterr().out == "No transactions yet. Run: budget import FILE\n"
+
+
+def test_subcommands_have_help(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    for cmd, text in [
+        ("import", "Import statement files"),
+        ("review", "Categorize uncategorized merchants"),
+        ("summary", "Show a month's spending"),
+        ("dashboard", "Open the local web dashboard"),
+    ]:
+        assert f"{cmd}" in out
+        assert text in out

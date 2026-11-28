@@ -151,10 +151,12 @@ def _parser() -> _Parser:
     p = _Parser(prog="budget")
     p.add_argument("--config", type=Path, default=Path("budget.toml"))
     sub = p.add_subparsers(dest="cmd")
-    sub.add_parser("import").add_argument("files", nargs="+")
-    sub.add_parser("review")
-    sub.add_parser("summary").add_argument("--month")
-    sub.add_parser("dashboard").add_argument("--dev", action="store_true")
+    imp = sub.add_parser("import", help="Import statement files (CSV/OFX)")
+    imp.add_argument("files", nargs="+")
+    sub.add_parser("review", help="Categorize uncategorized merchants")
+    sub.add_parser("summary", help="Show a month's spending").add_argument("--month")
+    dash = sub.add_parser("dashboard", help="Open the local web dashboard")
+    dash.add_argument("--dev", action="store_true")
     return p
 
 
