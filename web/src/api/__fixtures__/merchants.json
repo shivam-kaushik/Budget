@@ -1,0 +1,27 @@
+[
+  {
+    "count": 1,
+    "merchant": "LOBLAWS",
+    "total_cents": 20000
+  },
+  {
+    "count": 1,
+    "merchant": "FARM BOY",
+    "total_cents": 4000
+  },
+  {
+    "count": 1,
+    "merchant": "PIZZA PLACE",
+    "total_cents": 3000
+  },
+  {
+    "count": 1,
+    "merchant": "NETFLIX",
+    "total_cents": 1599
+  },
+  {
+    "count": 1,
+    "merchant": "ZZQX THING",
+    "total_cents": 1200
+  }
+]

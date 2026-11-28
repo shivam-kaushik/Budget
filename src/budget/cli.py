@@ -4,12 +4,14 @@ import argparse
 import re
 import sqlite3
 import sys
+import webbrowser
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import NoReturn
 
 from budget.analytics import compare_to_baseline, to_frame
+from budget.api import HOST, PORT, serve
 from budget.categorize.rules import save_user_rule
 from budget.config import Config, ConfigError, load_config
 from budget.insights import build_insights
@@ -27,6 +29,7 @@ from budget.store.db import (
 
 _MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _CATS = [c for c in Category if c is not Category.UNCATEGORIZED]
+STATIC_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"  # repo root
 
 
 class _UsageError(Exception):
@@ -133,6 +136,16 @@ def _summary(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def _dashboard(cfg: Config, args: argparse.Namespace) -> int:
+    if not (STATIC_DIR / "index.html").is_file():
+        raise _UserError("web app not built. Run: make web-build")
+    url = f"http://{HOST}:{PORT}"
+    print(f"Budget running at {url}", flush=True)
+    webbrowser.open(url)
+    serve(cfg, STATIC_DIR, dev=args.dev)
+    return 0
+
+
 def _parser() -> _Parser:
     p = _Parser(prog="budget")
     p.add_argument("--config", type=Path, default=Path("budget.toml"))
@@ -140,6 +153,7 @@ def _parser() -> _Parser:
     sub.add_parser("import").add_argument("files", nargs="+")
     sub.add_parser("review")
     sub.add_parser("summary").add_argument("--month")
+    sub.add_parser("dashboard").add_argument("--dev", action="store_true")
     return p
 
 
@@ -147,6 +161,7 @@ _COMMANDS: dict[str, Callable[[Config, argparse.Namespace], int]] = {
     "import": _import,
     "review": _review,
     "summary": _summary,
+    "dashboard": _dashboard,
 }
 
 

@@ -1,0 +1,45 @@
+{
+  "by_category": [
+    {
+      "baseline_cents": 10000,
+      "category": "Groceries",
+      "current_cents": 24000,
+      "delta_pct": 140
+    },
+    {
+      "baseline_cents": 833,
+      "category": "Dining",
+      "current_cents": 3000,
+      "delta_pct": 260
+    },
+    {
+      "baseline_cents": 1599,
+      "category": "Subscriptions",
+      "current_cents": 1599,
+      "delta_pct": 0
+    },
+    {
+      "baseline_cents": 267,
+      "category": "Uncategorized",
+      "current_cents": 1200,
+      "delta_pct": 349
+    }
+  ],
+  "insights": [
+    {
+      "kind": "spike",
+      "text": "Groceries is $240.00 this month, 140% above your 3-month average ($100.00)."
+    },
+    {
+      "kind": "driver",
+      "text": "Biggest driver: LOBLAWS (1 charges, $200.00)."
+    },
+    {
+      "kind": "recurring",
+      "text": "You have 1 recurring charges totalling $15.99/month."
+    }
+  ],
+  "month": "2026-08",
+  "total_cents": 29799,
+  "vs_baseline_pct": 135
+}

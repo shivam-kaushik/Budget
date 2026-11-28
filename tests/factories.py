@@ -5,9 +5,17 @@ import io
 import random
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from hypothesis import strategies as st
 from hypothesis.strategies import SearchStrategy
+
+from budget.config import Config
+from budget.models import Category, CleanTxn
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 CANARIES: dict[str, str] = {
     "name": "QZXCANARY VLMTEST",
@@ -194,3 +202,52 @@ fake_txns: SearchStrategy[list[FakeTxn]] = st.lists(
     ),
     max_size=30,
 )
+
+
+def _seed_txn(i: int, d: str, merchant: str, cents: int, cat: str) -> CleanTxn:
+    return CleanTxn(
+        f"seed{i:02d}",
+        "amex_ca",
+        date.fromisoformat(d),
+        merchant,
+        merchant,
+        cents,
+        Category(cat),
+    )
+
+
+# Fixed synthetic DB for API tests and contract fixtures: 4 months, a Groceries
+# spike in 2026-08, a monthly NETFLIX, an Uncategorized merchant. No canaries.
+API_SEED: list[CleanTxn] = [
+    _seed_txn(i, *row)
+    for i, row in enumerate(
+        [
+            ("2026-05-03", "NETFLIX", 1599, "Subscriptions"),
+            ("2026-06-03", "NETFLIX", 1599, "Subscriptions"),
+            ("2026-07-03", "NETFLIX", 1599, "Subscriptions"),
+            ("2026-08-03", "NETFLIX", 1599, "Subscriptions"),
+            ("2026-05-10", "LOBLAWS", 10000, "Groceries"),
+            ("2026-06-10", "LOBLAWS", 10000, "Groceries"),
+            ("2026-07-10", "LOBLAWS", 10000, "Groceries"),
+            ("2026-08-10", "LOBLAWS", 20000, "Groceries"),
+            ("2026-08-15", "FARM BOY", 4000, "Groceries"),
+            ("2026-06-12", "PIZZA PLACE", 2500, "Dining"),
+            ("2026-08-12", "PIZZA PLACE", 3000, "Dining"),
+            ("2026-07-05", "ZZQX THING", 800, "Uncategorized"),
+            ("2026-08-05", "ZZQX THING", 1200, "Uncategorized"),
+            ("2026-08-25", "PAYMENT THANK YOU", -50000, "Card payment"),
+        ]
+    )
+]
+
+
+def api_client(
+    cfg: Config, static_dir: Path | None = None, dev: bool = False, **kw: Any
+) -> "TestClient":
+    from fastapi.testclient import TestClient
+
+    from budget.api import create_app
+
+    return TestClient(
+        create_app(cfg, static_dir, dev), base_url="http://127.0.0.1:8765", **kw
+    )

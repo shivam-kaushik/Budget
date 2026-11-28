@@ -290,3 +290,68 @@ def test_summary_month_without_data(
     capsys.readouterr()
     assert run(conf, "summary", "--month", "2030-01") == 0
     assert capsys.readouterr().out == f"Spending for 2030-01\n  {'Total':<14}$0.00\n"
+
+
+@pytest.fixture
+def dist(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    d = tmp_path / "dist"
+    d.mkdir()
+    monkeypatch.setattr(budget.cli, "STATIC_DIR", d)
+    return d
+
+
+def test_dashboard_missing_build_exit_1(
+    conf: Path, dist: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(conf, "dashboard") == 1
+    assert capsys.readouterr().err == "error: web app not built. Run: make web-build\n"
+
+
+def test_static_dir_default_is_repo_web_dist() -> None:
+    expected = Path(__file__).resolve().parents[1] / "web" / "dist"
+    assert expected == budget.cli.STATIC_DIR
+
+
+def _fake_serve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[list[tuple[object, ...]], list[str]]:
+    served: list[tuple[object, ...]] = []
+    opened: list[str] = []
+    monkeypatch.setattr(
+        budget.cli, "serve", lambda cfg, d, dev: served.append((cfg, d, dev))
+    )
+    monkeypatch.setattr(budget.cli.webbrowser, "open", opened.append)
+    return served, opened
+
+
+def test_dashboard_calls_serve_and_opens_browser(
+    conf: Path,
+    dist: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (dist / "index.html").write_text("x")
+    served, opened = _fake_serve(monkeypatch)
+    assert run(conf, "dashboard") == 0
+    assert capsys.readouterr().out == "Budget running at http://127.0.0.1:8765\n"
+    assert opened == ["http://127.0.0.1:8765"]
+    [(cfg, d, dev)] = served
+    assert (d, dev) == (dist, False)
+    assert cfg == budget.cli.load_config(conf)
+
+
+def test_dashboard_dev_flag_enables_dev_cors(
+    conf: Path, dist: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (dist / "index.html").write_text("x")
+    served, _ = _fake_serve(monkeypatch)
+    assert run(conf, "dashboard", "--dev") == 0
+    assert served[0][2] is True
+
+
+def test_dashboard_missing_config_exit_1(
+    tmp_path: Path, dist: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (dist / "index.html").write_text("x")
+    assert run(tmp_path / "nope.toml", "dashboard") == 1
+    assert capsys.readouterr().err == "error: config file not found\n"

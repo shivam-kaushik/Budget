@@ -1,0 +1,46 @@
+{
+  "months": [
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08"
+  ],
+  "series": [
+    {
+      "category": "Dining",
+      "values_cents": [
+        0,
+        2500,
+        0,
+        3000
+      ]
+    },
+    {
+      "category": "Groceries",
+      "values_cents": [
+        10000,
+        10000,
+        10000,
+        24000
+      ]
+    },
+    {
+      "category": "Subscriptions",
+      "values_cents": [
+        1599,
+        1599,
+        1599,
+        1599
+      ]
+    },
+    {
+      "category": "Uncategorized",
+      "values_cents": [
+        0,
+        0,
+        800,
+        1200
+      ]
+    }
+  ]
+}
