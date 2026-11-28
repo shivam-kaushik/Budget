@@ -202,7 +202,13 @@ def _keyword_rule(words: list[str]) -> re.Pattern[str]:
 
 DEFAULT_RULES: list[tuple[re.Pattern[str], C]] = [
     (re.compile(r"E-TRANSFER \[PERSON\]"), C.TRANSFERS),
-    (re.compile(r"PAYMENT.*THANK|THANK YOU.*PAYMENT|PAIEMENT"), C.CARD_PAYMENT),
+    (
+        re.compile(
+            r"^PAYMENT\b|PAYMENT RECEIVED|PAYMENT.*THANK|THANK YOU.*PAYMENT"
+            r"|PAIEMENT|ROGERS BANK PAYMENT"
+        ),
+        C.CARD_PAYMENT,
+    ),
     *((_keyword_rule(kws), cat) for cat, kws in _KEYWORDS),
 ]
 

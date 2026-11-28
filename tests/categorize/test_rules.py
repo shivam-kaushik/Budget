@@ -16,6 +16,9 @@ DEFAULT_CASES: dict[C, list[str]] = {
         "PAYMENT RECEIVED - THANK YOU",
         "THANK YOU FOR YOUR PAYMENT",
         "PAIEMENT RECU MERCI",
+        "PAYMENT RECEIVED",
+        "PAYMENT 12345",
+        "ROGERS BANK PAYMENT",
     ],
     C.GROCERIES: [
         "LOBLAWS #1234",
@@ -342,3 +345,16 @@ def test_save_user_rule_writes_temp_file_next_to_target(
     [src] = sources
     assert src.parent == path.parent
     assert src.name.startswith(".rules-")
+
+
+@pytest.mark.parametrize(
+    ("desc", "cat"),
+    [
+        ("ROGERS WIRELESS", C.BILLS),
+        ("ROGERS 123", C.BILLS),
+        ("PAYPAL *SOMETHING", C.UNCATEGORIZED),
+        ("MY PAYMENTS INC", C.UNCATEGORIZED),
+    ],
+)
+def test_card_payment_rule_not_too_wide(desc: str, cat: C) -> None:
+    assert categorize(desc, desc, None, {}) == cat
