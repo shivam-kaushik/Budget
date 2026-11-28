@@ -8,6 +8,7 @@ import { Insights } from "./components/Insights";
 import { Merchants } from "./components/Merchants";
 import { MonthScrubber } from "./components/MonthScrubber";
 import { Overview } from "./components/Overview";
+import { Panel } from "./components/Panel";
 import { ReviewQueue } from "./components/ReviewQueue";
 import { Subscriptions } from "./components/Subscriptions";
 import { Trends } from "./components/Trends";
@@ -32,23 +33,30 @@ function track() {
   };
 }
 
+const PanelNotice = ({ title, text }: { title: string; text: string }) => (
+  <Panel title={title}>
+    <p className="notice">{text}</p>
+  </Panel>
+);
+
 export default function App() {
   const [webgl] = useState(hasWebGL);
   const [reduced] = useState(prefersReducedMotion);
   const [theme] = useState<ThemeName>(() => (prefersDark() ? "dark" : "light"));
   const [months, setMonths] = useState<string[]>();
-  const [subs, setSubs] = useState<Subscription[]>([]);
+  // Panel data is the value, or "error" for a per-panel notice: one failed panel never blanks the app.
+  const [subs, setSubs] = useState<Subscription[] | "error">();
   const [month, setMonth] = useState("");
   const [overview, setOverview] = useState<OverviewData | null>();
-  const [trends, setTrends] = useState<TrendsData>();
-  const [review, setReview] = useState<ReviewItem[]>();
-  const [merchants, setMerchants] = useState<MerchantRow[]>();
+  const [trends, setTrends] = useState<TrendsData | "error">();
+  const [review, setReview] = useState<ReviewItem[] | "error">();
+  // Keyed by month/category, so rows from a previous selection are never shown under the new caption.
+  const [merchants, setMerchants] = useState<{ key: string; rows: MerchantRow[] } | "error">();
   // Bumped after a review is applied: refetches everything a recategorisation changes.
   const [version, setVersion] = useState(0);
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  // Pointer hover (kept for Task 19's panels) and table keyboard focus are separate, so a
-  // pointer leaving a tower never clears the tower lit by keyboard focus.
+  // Pointer hover and table keyboard focus are separate, so a pointer leaving a tower never clears the tower lit by keyboard focus.
   const [, setHoveredCategory] = useState<Category | null>(null);
   const [focusedCategory, setFocusedCategory] = useState<Category | null>(null);
   const [resetKey, setResetKey] = useState(0);
@@ -58,35 +66,53 @@ export default function App() {
 
   useEffect(() => {
     const t = track();
-    Promise.all([getMonths(), getSubscriptions()]).then(
-      t.guard(([m, s]: [string[], Subscription[]]) => {
+    getMonths().then(
+      t.guard((m: string[]) => {
         setMonths(m);
-        setSubs(s);
         setMonth(m[0] ?? "");
       }),
       t.guard(fail),
+    );
+    getSubscriptions().then(
+      t.guard(setSubs),
+      t.guard(() => {
+        setSubs("error");
+      }),
     );
     return t.stop;
   }, []);
 
   useEffect(() => {
     const t = track();
-    Promise.all([getTrends(), getReview()]).then(
-      t.guard(([tr, r]: [TrendsData, ReviewItem[]]) => {
-        setTrends(tr);
-        setReview(r);
+    getTrends().then(
+      t.guard(setTrends),
+      t.guard(() => {
+        setTrends("error");
       }),
-      t.guard(fail),
+    );
+    getReview().then(
+      t.guard(setReview),
+      t.guard(() => {
+        setReview("error");
+      }),
     );
     return t.stop;
   }, [version]);
 
+  const merchantsKey = `${month}/${selectedCategory ?? ""}`;
   useEffect(() => {
     if (!month) return;
     const t = track();
-    getMerchants(month, selectedCategory ?? undefined).then(t.guard(setMerchants), t.guard(fail));
+    getMerchants(month, selectedCategory ?? undefined).then(
+      t.guard((rows: MerchantRow[]) => {
+        setMerchants({ key: merchantsKey, rows });
+      }),
+      t.guard(() => {
+        setMerchants("error");
+      }),
+    );
     return t.stop;
-  }, [month, selectedCategory, version]);
+  }, [month, selectedCategory, merchantsKey, version]);
 
   useEffect(() => {
     if (!month) return;
@@ -106,7 +132,7 @@ export default function App() {
     () => (overview ? layoutTowers(overview.by_category, theme) : []),
     [overview, theme],
   );
-  const rings = useMemo(() => layoutRings(subs, towers), [subs, towers]);
+  const rings = useMemo(() => layoutRings(Array.isArray(subs) ? subs : [], towers), [subs, towers]);
 
   const t = themes[theme];
   const vars = {
@@ -194,26 +220,42 @@ export default function App() {
         />
         <div className="panels">
           <Insights items={overview.insights} swapKey={overview.month} />
-          {merchants && (
+          {merchants === "error" ? (
+            <PanelNotice title="Merchants" text="Couldn't load merchants." />
+          ) : merchants?.key === merchantsKey ? (
             <Merchants
-              rows={merchants}
+              rows={merchants.rows}
               month={month}
               category={selectedCategory}
               onShowAll={() => {
                 setSelectedCategory(null);
               }}
             />
+          ) : (
+            <PanelNotice title="Merchants" text="Loading merchants…" />
           )}
-          {review && (
-            <ReviewQueue
-              items={review}
-              onApplied={() => {
-                setVersion((v) => v + 1);
-              }}
-            />
+          {review === "error" ? (
+            <PanelNotice title="Review" text="Couldn't load the review queue." />
+          ) : (
+            review && (
+              <ReviewQueue
+                items={review}
+                onApplied={() => {
+                  setVersion((v) => v + 1);
+                }}
+              />
+            )
           )}
-          <Subscriptions rows={subs} />
-          {trends && <Trends data={trends} theme={theme} />}
+          {subs === "error" ? (
+            <PanelNotice title="Subscriptions" text="Couldn't load subscriptions." />
+          ) : (
+            subs && <Subscriptions rows={subs} />
+          )}
+          {trends === "error" ? (
+            <PanelNotice title="Trends" text="Couldn't load trends." />
+          ) : (
+            trends && <Trends data={trends} theme={theme} />
+          )}
         </div>
       </>
     );

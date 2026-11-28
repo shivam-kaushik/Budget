@@ -20,3 +20,5 @@ __pycache__/
 .hypothesis/
 mutants/
 web/.vitest/
+web/playwright-report/
+web/blob-report/

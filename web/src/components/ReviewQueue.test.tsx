@@ -67,6 +67,17 @@ describe("ReviewQueue", () => {
     expect(screen.getByRole("status")).toHaveFocus();
     expect(posted).toEqual([{ merchant: "ZZQX THING", category: "Shopping" }]);
     expect(onApplied).toHaveBeenCalledTimes(1);
+    // Stays disabled until the refetched queue replaces the row: no double apply.
+    expect(screen.getByRole("button", { name: "Apply category to ZZQX THING" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Apply category to QQ SHOP" })).toBeEnabled();
+  });
+
+  it("says transaction in the singular for one", async () => {
+    server.use(http.post("*/api/review", () => HttpResponse.json({ updated: 1 })));
+    render(<ReviewQueue items={items} onApplied={vi.fn()} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Category for QQ SHOP" }), "Bills");
+    await userEvent.click(screen.getByRole("button", { name: "Apply category to QQ SHOP" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Updated 1 transaction$/);
   });
 
   it("keeps the item and says so when the update fails", async () => {
@@ -78,6 +89,7 @@ describe("ReviewQueue", () => {
     expect(await screen.findByText("Couldn't update QQ SHOP.")).toBeInTheDocument();
     expect(screen.queryByText(/500|boom/)).not.toBeInTheDocument();
     expect(screen.getByText("QQ SHOP")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply category to QQ SHOP" })).toBeEnabled();
     expect(onApplied).not.toHaveBeenCalled();
   });
 

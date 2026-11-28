@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Runs against the real API (e2e/seed.py) on a fresh synthetic DB; tests in this file run in
 // order and "review apply" mutates the DB, so it stays last.
 const ORIGIN = "http://127.0.0.1:8765";
+test.describe.configure({ mode: "serial" });
 
 async function ready(page: Page) {
   await page.goto("/");
@@ -10,7 +11,6 @@ async function ready(page: Page) {
   await expect(page.getByRole("region", { name: "Review" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Monthly spending by category" })).toBeVisible();
 }
-const hasCity = (page: Page) => page.getByRole("button", { name: "Reset view" }).isVisible();
 
 test("loads overview for latest month", async ({ page }) => {
   await ready(page);
@@ -34,25 +34,25 @@ test("scrubbing months updates total", async ({ page }) => {
 test("clicking a tower filters merchants", async ({ page }) => {
   await ready(page);
   await expect(page.getByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeVisible();
-  if (await hasCity(page)) {
-    // The section, not the canvas: the canvas is 300x150 until r3f measures it.
-    const box = await page.locator(".city").boundingBox();
-    if (!box) throw new Error("city has no box");
-    // Groceries is the tallest tower by far; with this seed and the default 1280x720 viewport its
-    // shaft sits at about (46%, 30%) of the canvas (see the reduced-motion baseline). Hover first
-    // and wait for the pointer cursor, so the scene has rendered and wired its events.
-    const [x, y] = [box.x + box.width * 0.465, box.y + box.height * 0.3];
-    await expect(async () => {
-      await page.mouse.move(x, y - 20);
-      await page.mouse.move(x, y);
-      expect(await page.evaluate(() => document.body.style.cursor)).toBe("pointer");
-    }).toPass();
-    await page.mouse.click(x, y);
-    const groceries = page.getByRole("table", { name: "Merchants in Groceries, 2026-08" });
-    await expect(groceries.getByRole("rowheader")).toHaveText(["LOBLAWS", "FARM BOY"]);
-    await page.getByRole("button", { name: "Show all categories" }).click();
-    await expect(page.getByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeVisible();
-  }
+  // This project has WebGL: the city must be up (the no-webgl project covers the fallback).
+  await expect(page.getByRole("button", { name: "Reset view" })).toBeVisible();
+  // The section, not the canvas: the canvas is 300x150 until r3f measures it.
+  const box = await page.locator(".city").boundingBox();
+  if (!box) throw new Error("city has no box");
+  // Groceries is the tallest tower by far; with this seed and the default 1280x720 viewport its
+  // shaft sits at about (46%, 30%) of the canvas (see the reduced-motion baseline). Hover first
+  // and wait for the pointer cursor, so the scene has rendered and wired its events.
+  const [x, y] = [box.x + box.width * 0.465, box.y + box.height * 0.3];
+  await expect(async () => {
+    await page.mouse.move(x, y - 20);
+    await page.mouse.move(x, y);
+    expect(await page.evaluate(() => document.body.style.cursor)).toBe("pointer");
+  }).toPass();
+  await page.mouse.click(x, y);
+  const groceries = page.getByRole("table", { name: "Merchants in Groceries, 2026-08" });
+  await expect(groceries.getByRole("rowheader")).toHaveText(["LOBLAWS", "FARM BOY"]);
+  await page.getByRole("button", { name: "Show all categories" }).click();
+  await expect(page.getByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeVisible();
   // Keyboard equivalent: the category table mirrors the towers.
   await page.getByRole("button", { name: "Show merchants for Dining" }).focus();
   await page.keyboard.press("Enter");

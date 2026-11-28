@@ -33,12 +33,14 @@ const server = setupServer();
 const overviewMonths: string[] = [];
 const merchantQueries: string[] = [];
 const calls = { review: 0, trends: 0 };
+let merchantGate: { category: string; gate: Promise<void> } | null = null;
 const TOTALS: Record<string, number> = { "2026-08": 29799, "2026-07": 100, "2026-06": 200 };
 let gated: { month: string; gate: Promise<void> } | null = null;
 const ok = () => {
   gated = null;
   overviewMonths.length = 0;
   merchantQueries.length = 0;
+  merchantGate = null;
   calls.review = 0;
   calls.trends = 0;
   server.use(
@@ -51,8 +53,10 @@ const ok = () => {
       return HttpResponse.json(review);
     }),
     http.post("*/api/review", () => HttpResponse.json({ updated: 2 })),
-    http.get("*/api/merchants", ({ request }) => {
-      merchantQueries.push(new URL(request.url).search);
+    http.get("*/api/merchants", async ({ request }) => {
+      const url = new URL(request.url);
+      merchantQueries.push(url.search);
+      if (merchantGate?.category === url.searchParams.get("category")) await merchantGate.gate;
       return HttpResponse.json(merchants);
     }),
     http.get("*/api/months", () => HttpResponse.json(months)),
@@ -223,6 +227,55 @@ describe("App", () => {
     await vi.waitFor(() => {
       expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([2, 2, 2, 2]);
     });
+  });
+
+  it("shows a notice in each panel that fails and keeps the rest of the app", async () => {
+    const boom = () => new HttpResponse("boom", { status: 500 });
+    server.use(
+      http.get("*/api/merchants", boom),
+      http.get("*/api/trends", boom),
+      http.get("*/api/review", boom),
+      http.get("*/api/subscriptions", boom),
+    );
+    render(<App />);
+    for (const text of [
+      "Couldn't load merchants.",
+      "Couldn't load trends.",
+      "Couldn't load the review queue.",
+      "Couldn't load subscriptions.",
+    ])
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByText("$297.99")).toBeInTheDocument();
+    expect(screen.getByText("Biggest driver: LOBLAWS (1 charges, $200.00).")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load data.")).not.toBeInTheDocument();
+  });
+
+  it("clears a panel error when a later fetch succeeds", async () => {
+    server.use(
+      http.get("*/api/merchants", ({ request }) =>
+        new URL(request.url).searchParams.get("category") === "Dining"
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json(merchants),
+      ),
+    );
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show merchants for Dining" }));
+    expect(await screen.findByText("Couldn't load merchants.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show merchants for Groceries" }));
+    expect(await screen.findByRole("table", { name: "Merchants in Groceries, 2026-08" })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load merchants.")).not.toBeInTheDocument();
+  });
+
+  it("never labels the previous selection's merchant rows with the new one", async () => {
+    let release = () => {};
+    merchantGate = { category: "Dining", gate: new Promise<void>((r) => (release = r)) };
+    render(<App />);
+    await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" });
+    await userEvent.click(screen.getByRole("button", { name: "Show merchants for Dining" }));
+    expect(screen.getByText("Loading merchants…")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: /^Merchants/ })).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("table", { name: "Merchants in Dining, 2026-08" })).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no months", async () => {

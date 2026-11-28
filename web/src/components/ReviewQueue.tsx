@@ -20,12 +20,12 @@ function Row({
     setBusy(true);
     try {
       const { updated } = await postReview(item.merchant, category);
-      onResult(`Updated ${String(updated)} transactions`, true);
+      onResult(`Updated ${String(updated)} transaction${updated === 1 ? "" : "s"}`, true);
+      // Stay disabled: the refetched queue replaces this row, so it can't be applied twice.
       onApplied();
     } catch {
       // Never show the error itself: it may carry status details (privacy, plain copy).
       onResult(`Couldn't update ${item.merchant}.`);
-    } finally {
       setBusy(false);
     }
   };
