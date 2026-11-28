@@ -92,7 +92,7 @@ test("security headers present", async ({ page }) => {
   const api = await page.request.get("/api/months");
   for (const headers of [res?.headers() ?? {}, api.headers()]) {
     expect(headers["content-security-policy"]).toBe(
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
     );
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["referrer-policy"]).toBe("no-referrer");

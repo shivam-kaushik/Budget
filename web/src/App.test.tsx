@@ -32,7 +32,7 @@ vi.mock("@react-three/fiber", async (orig) => ({
 const server = setupServer();
 const overviewMonths: string[] = [];
 const merchantQueries: string[] = [];
-const calls = { review: 0, trends: 0 };
+const calls = { review: 0, trends: 0, subscriptions: 0 };
 let merchantGate: { category: string; gate: Promise<void> } | null = null;
 const TOTALS: Record<string, number> = { "2026-08": 29799, "2026-07": 100, "2026-06": 200 };
 let gated: { month: string; gate: Promise<void> } | null = null;
@@ -43,6 +43,7 @@ const ok = () => {
   merchantGate = null;
   calls.review = 0;
   calls.trends = 0;
+  calls.subscriptions = 0;
   server.use(
     http.get("*/api/trends", () => {
       calls.trends += 1;
@@ -60,7 +61,10 @@ const ok = () => {
       return HttpResponse.json(merchants);
     }),
     http.get("*/api/months", () => HttpResponse.json(months)),
-    http.get("*/api/subscriptions", () => HttpResponse.json(subscriptions)),
+    http.get("*/api/subscriptions", () => {
+      calls.subscriptions += 1;
+      return HttpResponse.json(subscriptions);
+    }),
     http.get("*/api/overview", async ({ request }) => {
       const month = new URL(request.url).searchParams.get("month") ?? "";
       overviewMonths.push(month);
@@ -221,11 +225,13 @@ describe("App", () => {
     const select = await screen.findByRole("combobox", { name: "Category for ZZQX THING" });
     await screen.findByText("$297.99");
     expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([1, 1, 1, 1]);
+    expect(calls.subscriptions).toBe(1);
     await userEvent.selectOptions(select, "Shopping");
     await userEvent.click(screen.getByRole("button", { name: "Apply category to ZZQX THING" }));
     expect(await screen.findByText("Updated 2 transactions")).toBeInTheDocument();
     await vi.waitFor(() => {
       expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([2, 2, 2, 2]);
+      expect(calls.subscriptions).toBe(2);
     });
   });
 

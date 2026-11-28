@@ -52,7 +52,7 @@ export default function App() {
   const [review, setReview] = useState<ReviewItem[] | "error">();
   // Keyed by month/category, so rows from a previous selection are never shown under the new caption.
   const [merchants, setMerchants] = useState<{ key: string; rows: MerchantRow[] } | "error">();
-  // Bumped after a review is applied: refetches everything a recategorisation changes.
+  // Bumped after a review is applied: refetches everything a recategorisation changes (incl. subscriptions).
   const [version, setVersion] = useState(0);
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
@@ -73,12 +73,6 @@ export default function App() {
       }),
       t.guard(fail),
     );
-    getSubscriptions().then(
-      t.guard(setSubs),
-      t.guard(() => {
-        setSubs("error");
-      }),
-    );
     return t.stop;
   }, []);
 
@@ -88,6 +82,12 @@ export default function App() {
       t.guard(setTrends),
       t.guard(() => {
         setTrends("error");
+      }),
+    );
+    getSubscriptions().then(
+      t.guard(setSubs),
+      t.guard(() => {
+        setSubs("error");
       }),
     );
     getReview().then(
