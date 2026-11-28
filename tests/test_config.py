@@ -154,3 +154,14 @@ def test_pii_terms_dedup_uses_upper_case_folding() -> None:
     # "Groß".upper() == "GROSS"; lower() would keep both spellings.
     cfg = Config(("Groß",), ("GROSS",), Path("d"), Path("r"))
     assert cfg.pii_terms() == ("Groß",)
+
+
+@pytest.mark.parametrize("name", ["YOUR NAME", "your name", "  Your   Name "])
+def test_placeholder_owner_name_rejected(tmp_path: Path, name: str) -> None:
+    err = _raises(_write(tmp_path, f'owner_names = ["{name}"]\n'))
+    assert str(err) == "owner_names still has the example placeholder"
+
+
+def test_placeholder_among_real_names_rejected(tmp_path: Path) -> None:
+    body = 'owner_names = ["Jane Doe", "Your Name"]\n'
+    assert "placeholder" in str(_raises(_write(tmp_path, body)))

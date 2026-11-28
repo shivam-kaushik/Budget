@@ -5,8 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-# Digit groups joined by space/tab/dot/dash; card_spans() slices windows out of a run.
-CARD_RE = re.compile(r"\d+(?:[ \t.-]+\d+)*")
+# Digit groups joined by space/tab and . / _ , -; card_spans() slices windows out.
+CARD_RE = re.compile(r"\d+(?:[ \t./_,-]+\d+)*")
 DIGITS_RE = re.compile(r"\d{6,}")
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 PHONE_RE = re.compile(

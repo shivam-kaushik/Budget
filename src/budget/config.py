@@ -57,6 +57,8 @@ def _parse(path: Path) -> Config | str:
     deny = _terms(d.get("deny_terms", []))
     if not names:
         return "owner_names must be a non-empty list of names"
+    if any(" ".join(n.upper().split()) == "YOUR NAME" for n in names):
+        return "owner_names still has the example placeholder"
     if deny is None:
         return "invalid deny_terms"
     paths = [d.get("db_path", "data/budget.db"), d.get("rules_path", "data/rules.json")]
