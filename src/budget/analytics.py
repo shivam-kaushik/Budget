@@ -60,6 +60,8 @@ def monthly_by_category(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compare_to_baseline(df: pd.DataFrame, month: str, window: int = 3) -> pd.DataFrame:
+    if window < 1:
+        raise ValueError("window must be >= 1")
     monthly = monthly_by_category(df)
     prior = [m for m in monthly.index[monthly.sum(axis=1) != 0] if m < month]
     prior = prior[-window:]
@@ -127,7 +129,9 @@ def recurring(df: pd.DataFrame) -> pd.DataFrame:
 def spikes(df: pd.DataFrame, month: str) -> pd.DataFrame:
     c = compare_to_baseline(df, month)
     cur, base = c["current_cents"], c["baseline_cents"]
-    return c[(cur * 100 >= base * 130) & (cur - base >= 5000)].reset_index(drop=True)
+    return c[(base > 0) & (cur * 100 >= base * 130) & (cur - base >= 5000)].reset_index(
+        drop=True
+    )
 
 
 __all__ = [

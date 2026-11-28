@@ -334,3 +334,49 @@ def test_baseline_never_negative_when_all_spend_positive(
 ) -> None:
     out = compare_to_baseline(to_frame(txns), month)
     assert (out["baseline_cents"] >= 0).all()
+
+
+def test_spikes_zero_baseline_not_a_spike() -> None:
+    df = frame(tx("2026-01-05", 1000, D), tx("2026-02-05", 50000))
+    assert spikes(df, "2026-02").empty
+
+
+def test_spikes_empty_frame() -> None:
+    out = spikes(to_frame([]), "2026-01")
+    assert out.empty
+    assert list(out.columns) == [
+        "category",
+        "current_cents",
+        "baseline_cents",
+        "delta_pct",
+    ]
+
+
+def test_baseline_window_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="window must be >= 1"):
+        compare_to_baseline(to_frame([]), "2026-01", window=0)
+
+
+def _gapped(gap: int) -> pd.DataFrame:
+    start = dt.date(2024, 1, 1)
+    days = [(start + dt.timedelta(days=gap * i)).isoformat() for i in range(3)]
+    return frame(*_series(days, [100, 100, 100]))
+
+
+@pytest.mark.parametrize(
+    ("gap", "cadence"),
+    [
+        (6, "weekly"),
+        (8, "weekly"),
+        (25, "monthly"),
+        (35, "monthly"),
+        (360, "yearly"),
+        (370, "yearly"),
+        (5, None),
+        (9, None),
+        (24, None),
+        (36, None),
+    ],
+)
+def test_recurring_cadence_edges(gap: int, cadence: str | None) -> None:
+    assert recurring(_gapped(gap))["cadence"].tolist() == ([cadence] if cadence else [])
