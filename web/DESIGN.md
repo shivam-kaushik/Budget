@@ -193,7 +193,7 @@ Panels sit in a grid under the category table: `repeat(auto-fit, minmax(min(100%
 - **Overview** (the hero): month label, `xxl` total, then the vs-average line. Direction is an arrow glyph plus a word plus the number, never colour alone: `▲ 12% vs average` / `▼ 8% vs average` (the glyph is `aria-hidden`; screen readers hear "up 12% vs average"), `0% vs average` with no glyph, and `No average yet` when the API sends `null`. `over` / `under` colour is secondary.
 - **Insights**: the API's text verbatim, one list item each.
 - **Merchants**: the merchants for the selected category (tower click or category-table button) in the current month; all categories when nothing is selected. "Show all categories" clears the selection.
-- **Review**: one row per Uncategorized merchant, with a labelled `<select>` (every category except Uncategorized) and an "Apply" button. Results go to an always-mounted `role="status"` line: `Updated {n} transactions`, `Couldn't update {merchant}.`, or `Choose a category for {merchant} first.` After a successful apply, focus moves to that status line, because the applied row leaves the queue.
+- **Review**: one row per Uncategorized merchant, with a labelled `<select>` (every category except Uncategorized) and an "Apply" button. Results go to an always-mounted `role="status"` line: `Updated 1 transaction` / `Updated {n} transactions`, `Couldn't update {merchant}.`, or `Choose a category for {merchant} first.` After a successful apply, focus moves to that status line, because the applied row leaves the queue, and that row's Apply stays disabled until the refetch replaces it.
 - **Subscriptions**: merchant, typical amount, cadence, last charge.
 - **Trends**: stacked bars per month (d3-scale `scaleBand` + `scaleLinear`, geometry in the pure `stackBars`), one segment per category-month, in the category colours, with a 2px `surface` stroke as the gap between segments. A legend lists every series. Axis text is `xs` `textMuted` mono; month ticks read "Aug 26". The SVG is `role="img"` with `<title>` and `<desc>` (range and highest month) and is capped at its 720px viewBox width so text stays at token size. Each segment has a native `<title>` tooltip. A "Show data table" / "Hide data table" toggle (`aria-expanded`) reveals a table of the same numbers. A net refund month draws as zero height; the table shows the real signed value.
 
@@ -209,6 +209,8 @@ Tables in panels use `panel-table`: `sm` text, 36px rows, `border` hairlines, mo
 | Review | `Nothing to review. Every merchant has a category.` |
 | Subscriptions | `No recurring charges found.` |
 | Trends | `No monthly history yet.` |
+
+A failed panel fetch shows a notice in that panel only: `Couldn't load merchants.`, `Couldn't load trends.`, `Couldn't load the review queue.`, `Couldn't load subscriptions.` A later successful fetch replaces it. Only a months or overview failure shows the page-wide `Couldn't load data.` While merchants for a new month or category load, the panel shows `Loading merchants…`, never the previous rows.
 
 ### 7.2 Panel motion
 
