@@ -1,4 +1,5 @@
 import random
+import re
 
 import pytest
 from factories import CANARIES, luhn_card
@@ -7,14 +8,13 @@ from hypothesis import strategies as st
 from scrub_cases import CASES
 
 from budget.privacy.guard import find_pii, name_re
-from budget.privacy.scrub import ScrubResult, scrub
+from budget.privacy.scrub import P2P_RE, ScrubResult, scrub
 
 TOKENS = "[CARD] [EMAIL] [PHONE] [POSTAL] [NUM] E-TRANSFER [PERSON]"
-P2P_KEYWORDS = ("INTERAC", "E-TRANSFER", "ETRANSFER", "E-TRF", "SEND MONEY")
 
 
 def _no_p2p(text: str) -> bool:
-    return not any(k in text.upper() for k in P2P_KEYWORDS)
+    return not P2P_RE.search(" ".join(text.upper().split()))
 
 
 def test_table_size() -> None:
@@ -40,6 +40,10 @@ def test_name_matching_token_terminates() -> None:
     # A token-vocabulary name can never be scrubbed; the guard still flags it.
     out = scrub("PERSON", ["person"])
     assert find_pii(out.text, ["person"])
+
+
+def test_name_case_folded() -> None:
+    assert scrub("gross markt", ["Groß"]).text == "[PERSON] MARKT"
 
 
 def test_scrub_on_all_canaries() -> None:
@@ -82,7 +86,7 @@ emails = st.from_regex(
 )
 postals = st.from_regex(r"[A-Za-z][0-9][A-Za-z][ -]?[0-9][A-Za-z][0-9]", fullmatch=True)
 digit_runs = st.from_regex(r"[0-9]{6,9}", fullmatch=True)
-masked = st.from_regex(r"[Xx*]{2,6}[ -]?[0-9]{2,4}", fullmatch=True)
+masked = st.from_regex(r"[Xx*•·]{2,6}[ -]?[0-9]{2,4}", fullmatch=True)
 digit_groups = st.from_regex(r"[0-9]{1,5}", fullmatch=True)
 seps = st.sampled_from(["", " ", "-", ".", "\t", "\n"])
 
@@ -159,3 +163,20 @@ def test_scrub_keeps_plain_merchant(words: list[str]) -> None:
     text = " ".join(words)
     assume(_no_p2p(text))
     assert scrub(text, []) == ScrubResult(text, frozenset())
+
+
+@given(
+    st.sampled_from(["XX", "**", "***", "XXXX", "••••", "xx", "··"]),
+    st.sampled_from(["", " ", "-", "  "]),
+    st.integers(0, 2**32),
+    st.integers(13, 19),
+    st.sampled_from(["", " ", "-", "."]),
+    st.integers(1, 6),
+)
+def test_masked_prefix_never_shields_full_card(
+    mask: str, gap: str, seed: int, n: int, sep: str, size: int
+) -> None:
+    card = luhn_card(random.Random(seed), n)  # noqa: S311
+    body = sep.join(card[i : i + size] for i in range(0, n, size))
+    digits = re.sub(r"\D", "", scrub(f"AMAZON {mask}{gap}{body}", []).text)
+    assert not any(card[i : i + 8] in digits for i in range(n - 7))

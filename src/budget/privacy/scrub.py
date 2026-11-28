@@ -13,8 +13,8 @@ from budget.privacy.guard import (
     name_re,
 )
 
-P2P_KEYWORDS = ("INTERAC", "E-TRANSFER", "ETRANSFER", "E-TRF", "SEND MONEY")
-MASKED_CARD_RE = re.compile(r"[X*]{2,}[ -]?\d{2,4}")
+P2P_RE = re.compile(r"INTERAC|SEND MONEY|ETRANSFER|\bE[- ]?(?:TRANSFER|TFR|TRF)\b")
+MASKED_CARD_RE = re.compile(r"[X*•·]{2,}[ -]?\d{2,4}(?!\d)")
 _SUBS = (
     ("email", EMAIL_RE, "[EMAIL]"),
     ("phone", PHONE_RE, "[PHONE]"),
@@ -33,11 +33,15 @@ class ScrubResult:
     removed: frozenset[str]
 
 
+P2P = ScrubResult("E-TRANSFER [PERSON]", frozenset({"person"}))
+
+
 def _pass(s: str, names: list[re.Pattern[str]], removed: set[str]) -> str:
-    s, n = MASKED_CARD_RE.subn("[CARD]", s)
+    # Full cards first: a mask prefix must not swallow a real card's first group.
     spans = card_spans(s)
     for lo, hi in reversed(spans):
         s = s[:lo] + "[CARD]" + s[hi:]
+    s, n = MASKED_CARD_RE.subn("[CARD]", s)
     if n or spans:
         removed.add("card")
     for kind, pat, token in _SUBS:
@@ -54,14 +58,17 @@ def _pass(s: str, names: list[re.Pattern[str]], removed: set[str]) -> str:
 def scrub(desc: str, names: Sequence[str]) -> ScrubResult:
     # Uppercase and collapse first so detection sees exactly what is stored.
     s = " ".join(desc.upper().split())
-    if any(k in s for k in P2P_KEYWORDS):
-        return ScrubResult("E-TRANSFER [PERSON]", frozenset({"person"}))
+    if P2P_RE.search(s):
+        return P2P
     # Blank names would compile to an empty pattern that matches everywhere.
-    pats = [name_re(n) for n in names if len(n) >= 2 and n.split()]
+    pats = [name_re(n.upper()) for n in names if len(n) >= 2 and n.split()]
     removed: set[str] = set()
     for _ in range(_MAX_PASSES):
         new = _pass(s, pats, removed)
         if new == s:
             break
         s = new
+    # A token can open a new word edge ("1E TRF" -> "[NUM]E TRF"); stay idempotent.
+    if P2P_RE.search(s):
+        return P2P
     return ScrubResult(" ".join(s.split()), frozenset(removed))

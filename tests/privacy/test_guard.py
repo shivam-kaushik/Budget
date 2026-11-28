@@ -144,6 +144,10 @@ def test_card_with_adjacent_digits_property(
     assert "card" in [h.kind for h in find_pii(text, [])]
 
 
+def test_find_pii_name_case_folded() -> None:
+    assert find_pii("GROSS MARKT", ["Groß"]) == [PiiHit("name")]
+
+
 def test_find_pii_name_mixed_case() -> None:
     assert find_pii("Pay ShIvAm KaUsHiK now", ["shivam kaushik"]) == [PiiHit("name")]
 

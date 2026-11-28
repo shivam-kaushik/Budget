@@ -83,6 +83,6 @@ def find_pii(text: str, names: Sequence[str]) -> list[PiiHit]:
     for kind, pat in others:
         if pat.search(text):
             kinds.append(kind)
-    if any(len(n) >= 2 and name_re(n).search(text) for n in names):
+    if any(len(n) >= 2 and name_re(n.upper()).search(text) for n in names):
         kinds.append("name")
     return [PiiHit(k) for k in kinds]

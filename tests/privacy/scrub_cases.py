@@ -35,6 +35,14 @@ P2P_CASES: list[Case] = [
     ("SEND\tMONEY", [], P2P_OUT, PERSON),
     ("e-trf 123456", [], P2P_OUT, PERSON),
     ("E-TRANSFER [PERSON]", [], P2P_OUT, PERSON),
+    ("SEND E-TFR ***ABC JANE", [], P2P_OUT, PERSON),
+    ("E TRANSFER JANE DOE", [], P2P_OUT, PERSON),
+    ("e-tfr jane", [], P2P_OUT, PERSON),
+    ("E TFR 123", [], P2P_OUT, PERSON),
+    ("e trf", [], P2P_OUT, PERSON),
+    ("ETFR", [], P2P_OUT, PERSON),
+    ("ROYAL E TRF", [], P2P_OUT, PERSON),
+    ("123456E TRF", [], P2P_OUT, PERSON),
 ]
 
 PLAIN = [
@@ -92,6 +100,11 @@ MASKED_CASES: list[Case] = [
     ("xxxx-0001 visa", [], "[CARD] VISA", CARD),
     ("ENDING IN ***123", [], "ENDING IN [CARD]", CARD),
     ("X*X* 4321", [], "[CARD]", CARD),
+    ("••••1234", [], "[CARD]", CARD),
+    ("·· 99 REFUND", [], "[CARD] REFUND", CARD),
+    ("XXXX12345678", [], "XXXX[NUM]", DIGITS),
+    ("AMAZON XX 4111 1111 1111 1111", [], "AMAZON XX [CARD]", CARD),
+    ("**** 4532 0151 1283 0366", [], "**** [CARD]", CARD),
 ]
 
 FULL_CARD_CASES: list[Case] = [
