@@ -56,6 +56,7 @@ def test_charge_sign_negative_profile() -> None:
     p = dataclasses.replace(AMEX, charge_sign=-1)
     rows, _ = parse_csv(amex_csv(TXNS, inject_canaries=False), p)
     assert [r.amount_cents for r in rows] == [-450, 1234]
+    assert all(type(r.amount_cents) is int for r in rows)
 
 
 @pytest.mark.parametrize(("profile", "make"), [(AMEX, amex_csv), (ROGERS, rogers_csv)])
@@ -93,7 +94,7 @@ def test_bad_date_error() -> None:
 def test_missing_column_raises_unknown_format() -> None:
     with pytest.raises(UnknownFormatError) as e:
         parse_csv(_csv("Foo,Bar", "SECRETVALUE,2"), AMEX)
-    assert "SECRETVALUE" not in str(e.value)
+    assert str(e.value) == "statement columns do not match profile"
 
 
 def test_bom_and_crlf_handled() -> None:
@@ -174,3 +175,8 @@ def test_csv_error_is_static(where: str) -> None:
         parse_csv(data.encode(), AMEX)
     assert str(e.value) == "statement is not valid CSV"
     assert e.value.__context__ is None
+
+
+def test_quoted_crlf_inside_description_is_kept() -> None:
+    data = b'Date,Description,Amount\r\n01 Mar. 2026,"A\r\nB",4.50\r\n'
+    assert [r.description for r in parse_csv(data, AMEX)[0]] == ["A\r\nB"]

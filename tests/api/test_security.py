@@ -171,3 +171,51 @@ def test_serve_passes_loopback_host(
         "access_log": False,
     }
     assert app.debug is False
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_dev_cors_preflight_allows_methods_and_json(
+    seeded_cfg: Config, method: str
+) -> None:
+    pre = api_client(seeded_cfg, dev=True).options(
+        "/api/review",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": method,
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert pre.status_code == 200
+    assert pre.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_create_app_defaults_to_no_dev_origin(seeded_cfg: Config) -> None:
+    from fastapi.testclient import TestClient
+
+    c = TestClient(budget.api.create_app(seeded_cfg, None), base_url="http://127.0.0.1")
+    r = c.post("/api/review", json=OK_BODY, headers={"Origin": "http://localhost:5173"})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("dev", [None, True])
+def test_serve_builds_app_from_args(
+    seeded_cfg: Config,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dev: bool | None,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    apps: list[Any] = []
+    monkeypatch.setattr(budget.api.uvicorn, "run", lambda app, **kw: apps.append(app))
+    (tmp_path / "index.html").write_text("<p>spa</p>", encoding="utf-8")
+    if dev is None:
+        serve(seeded_cfg, tmp_path)
+    else:
+        serve(seeded_cfg, tmp_path, dev=dev)
+    [app] = apps
+    assert app.state.cfg is seeded_cfg
+    c = TestClient(app, base_url="http://127.0.0.1:8765")
+    assert c.get("/").text == "<p>spa</p>"
+    r = c.post("/api/review", json=OK_BODY, headers={"Origin": "http://localhost:5173"})
+    assert r.status_code == (200 if dev else 403)

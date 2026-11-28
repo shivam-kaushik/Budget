@@ -317,3 +317,9 @@ def test_bank_category_word_start() -> None:
 def test_bank_category_utilities_before_gas() -> None:
     assert categorize("ZZZ", "ZZZ", "Utilities - Natural Gas", {}) == C.BILLS
     assert categorize("ZZZ", "ZZZ", "Gas Stations", {}) == C.CAR_GAS
+
+
+def test_save_user_rule_creates_missing_parent_dirs(tmp_path: Path) -> None:
+    path = tmp_path / "a" / "b" / "rules.json"
+    save_user_rule(path, "A", C.BILLS)
+    assert load_user_rules(path) == {"A": C.BILLS}

@@ -69,3 +69,25 @@ def test_profile_toml_rejects_bad_values(old: str, new: str) -> None:
 def test_profile_toml_rejects_bad_optional_type() -> None:
     with pytest.raises(ValueError, match="invalid profile value"):
         profile_from_toml(BASE + "status_column = 3\n")
+
+
+def test_profile_toml_accepts_negative_charge_sign() -> None:
+    assert (
+        profile_from_toml(
+            BASE.replace("charge_sign = 1", "charge_sign = -1")
+        ).charge_sign
+        == -1
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (BASE + 'stray = "x"\n', "unknown profile key"),
+        (BASE.replace('name = "x"', ""), "missing profile key"),
+        (BASE.replace("charge_sign = 1", "charge_sign = 2"), "invalid profile value"),
+    ],
+)
+def test_profile_error_messages_exact(text: str, message: str) -> None:
+    with pytest.raises(ValueError, match=rf"^{message}$"):
+        profile_from_toml(text)

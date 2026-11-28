@@ -369,3 +369,61 @@ def test_cli_import_does_not_load_fastapi() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     ).stdout
     assert out == "False False\n"
+
+
+def test_usage_error_names_prog_on_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--bogus"]) == 1
+    cap = capsys.readouterr()
+    assert "budget: error: unrecognized arguments: --bogus" in cap.err.splitlines()
+    assert cap.err.startswith("usage: budget ")
+    assert cap.out == ""
+
+
+def test_import_lists_every_removed_kind_sorted(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    desc = f"SHOP {CANARIES['name']} {CANARIES['card']}"
+    p = tmp_path / "two.csv"
+    p.write_bytes(amex_csv([FakeTxn(date(2026, 3, 1), desc, 100, None)]))
+    assert run(conf, "import", str(p)) == 0
+    assert "[removed: card, person]" in capsys.readouterr().out
+
+
+def test_review_prompt_and_last_category(
+    conf: Path,
+    stmt: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _seed(conf, stmt)
+    capsys.readouterr()
+    prompts: list[str] = []
+    answers = iter([str(len(Category) - 1), "q"])
+
+    def fake(prompt: str = "") -> str:
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", fake)
+    assert run(conf, "review") == 0
+    assert prompts == ["> ", "> "]
+    assert "ZZQX THING -> Card payment (2 updated)" in capsys.readouterr().out
+
+
+def test_summary_shows_one_cent_category(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "cent.csv"
+    p.write_bytes(amex_csv([FakeTxn(date(2026, 3, 1), "LOBLAWS", 1, None)]))
+    run(conf, "import", str(p))
+    capsys.readouterr()
+    assert run(conf, "summary") == 0
+    assert "  Groceries     $0.01" in capsys.readouterr().out
+
+
+def test_config_defaults_to_budget_toml_in_cwd(
+    conf: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(conf.parent)
+    assert main(["summary"]) == 0
+    assert capsys.readouterr().out == "No transactions yet. Run: budget import FILE\n"

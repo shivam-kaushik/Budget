@@ -72,3 +72,12 @@ def test_order_spike_then_driver_then_recurring():
     got = build_insights(df, "2026-04")
     assert [i.kind for i in got] == ["spike", "driver", "recurring"]
     assert got[2].text == RECURRING
+
+
+def test_recurring_total_half_cent_rounds_up():
+    # yearly 6 cents -> exactly 0.5 cent/month -> $0.01
+    txns = [tx(d, 6, "Dues") for d in ("2024-03-01", "2025-03-01", "2026-03-01")]
+    got = build_insights(to_frame(txns), "2026-03")
+    assert got[-1] == Insight(
+        "recurring", "You have 1 recurring charges totalling $0.01/month."
+    )

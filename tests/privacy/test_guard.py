@@ -235,3 +235,12 @@ def test_exported_patterns_and_name_re() -> None:
 @given(st.text())
 def test_find_pii_never_raises(text: str) -> None:
     assert isinstance(find_pii(text, ["Shivam"]), list)
+
+
+def test_two_letter_name_is_detected() -> None:
+    assert find_pii("PAY JO NOW", ["Jo"]) == [PiiHit("name")]
+
+
+def test_card_spans_nineteen_digit_card() -> None:
+    card = luhn_card(random.Random(7), 19)  # noqa: S311
+    assert card_spans(f"X {card} Y") == [(2, 21)]

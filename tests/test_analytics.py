@@ -380,3 +380,62 @@ def _gapped(gap: int) -> pd.DataFrame:
 )
 def test_recurring_cadence_edges(gap: int, cadence: str | None) -> None:
     assert recurring(_gapped(gap))["cadence"].tolist() == ([cadence] if cadence else [])
+
+
+def test_empty_results_keep_column_dtypes() -> None:
+    empty = to_frame([])
+    assert empty["amount_cents"].dtype == "int64"
+    assert monthly_by_category(empty).index.name == "month"
+    cmp = compare_to_baseline(empty, "2026-01")
+    assert [str(cmp[c].dtype) for c in cmp.columns] == [
+        "object",
+        "int64",
+        "int64",
+        "object",
+    ]
+    rec = recurring(empty)
+    assert [str(rec[c].dtype) for c in rec.columns] == [
+        "object",
+        "int64",
+        "object",
+        "object",
+    ]
+
+
+def test_baseline_window_of_one_uses_latest_prior_month() -> None:
+    df = frame(tx("2026-01-05", 100), tx("2026-02-05", 300), tx("2026-03-05", 50))
+    assert compare_to_baseline(df, "2026-03", window=1)["baseline_cents"].tolist() == [
+        300
+    ]
+
+
+def test_baseline_window_error_message_exact() -> None:
+    with pytest.raises(ValueError, match=r"^window must be >= 1$"):
+        compare_to_baseline(to_frame([]), "2026-01", window=0)
+
+
+def test_baseline_counts_one_cent_prior_month() -> None:
+    df = frame(tx("2026-01-05", 1), tx("2026-02-05", 100))
+    assert compare_to_baseline(df, "2026-02")["baseline_cents"].tolist() == [1]
+
+
+def test_top_merchants_default_limit_is_ten() -> None:
+    df = frame(*[tx("2026-01-05", 10 + i, merchant=f"M{i:02}") for i in range(11)])
+    assert len(top_merchants(df)) == 10
+
+
+def test_recurring_ignores_zero_amounts_keeps_one_cent() -> None:
+    d = ["2026-01-05", "2026-02-05", "2026-03-05"]
+    assert recurring(frame(*_series(d, [0, 0, 0]))).empty
+    assert recurring(frame(*_series(d, [1, 1, 1])))["typical_cents"].tolist() == [1]
+
+
+def test_recurring_typical_is_median_of_odd_count() -> None:
+    d = ["2026-01-05", "2026-02-05", "2026-03-05"]
+    out = recurring(frame(*_series(d, [105, 95, 100])))
+    assert out["typical_cents"].tolist() == [100]
+
+
+def test_spikes_one_cent_baseline_counts() -> None:
+    df = frame(tx("2026-01-05", 1), tx("2026-02-05", 6000))
+    assert spikes(df, "2026-02")["category"].tolist() == ["Groceries"]

@@ -125,3 +125,12 @@ def test_uncategorized_count(conn: sqlite3.Connection, cfg: Config) -> None:
     assert r.uncategorized == len(stored) == 2  # ZZQX THING, AMZN [CARD]
     again = import_bytes(amex_csv(TXNS), conn, cfg)
     assert again.uncategorized == 2  # counts parsed rows, not newly added
+
+
+def test_bank_category_used_when_no_rule_matches(
+    conn: sqlite3.Connection, cfg: Config
+) -> None:
+    txn = FakeTxn(date(2026, 3, 1), "ZZQX PLACE", 900, "Restaurants")
+    import_bytes(rogers_csv([txn]), conn, cfg)
+    cats = {t.merchant: t.category for t in fetch_txns(conn)}
+    assert cats["ZZQX PLACE"] == Category.DINING

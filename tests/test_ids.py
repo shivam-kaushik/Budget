@@ -36,3 +36,8 @@ def test_assign_ids_counts_per_identical_tuple() -> None:
     assert ids[0] == make_txn_id("s", *a, 0)
     assert ids[2] == make_txn_id("s", *a, 1)
     assert ids[1] == make_txn_id("s", *b, 0)
+
+
+def test_assign_ids_third_identical_row_gets_own_id() -> None:
+    a = (date(2025, 1, 1), 100, "X")
+    assert assign_ids("s", [a, a, a])[2] == make_txn_id("s", *a, 2)

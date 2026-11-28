@@ -132,3 +132,17 @@ def test_insert_constraint_violation_raises_and_rolls_back(tmp_db_path: Path) ->
         with pytest.raises(sqlite3.IntegrityError):
             insert_txns(conn, [good, bad])
         assert conn.execute("SELECT COUNT(*) FROM txns").fetchone()[0] == 0
+
+
+def test_memory_db_creates_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    connect(Path(":memory:")).close()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_connect_creates_missing_parent_dirs(tmp_path: Path) -> None:
+    db = tmp_path / "a" / "b" / "budget.db"
+    connect(db).close()
+    assert db.is_file()

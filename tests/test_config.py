@@ -125,3 +125,32 @@ def test_pii_terms_drops_tokens_equal_to_scrub_tokens() -> None:
         ("Card Num Transfer Doe", "e-transfer Person"), (), Path("d"), Path("r")
     )
     assert cfg.pii_terms() == ("Card Num Transfer Doe", "e-transfer Person", "Doe")
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ('owner_names = ["x"\n', "config file is not valid TOML"),
+        ('owner_names = ["Jane"]\nzz = 1\n', "unknown config key"),
+        ("owner_names = []\n", "owner_names must be a non-empty list of names"),
+        ('owner_names = ["Jane"]\ndeny_terms = [1]\n', "invalid deny_terms"),
+        (
+            'owner_names = ["Jane"]\ndb_path = 3\n',
+            "db_path and rules_path must be strings",
+        ),
+    ],
+)
+def test_error_messages_exact(tmp_path: Path, body: str, message: str) -> None:
+    assert str(_raises(_write(tmp_path, body))) == message
+
+
+def test_two_letter_names_and_tokens_accepted(tmp_path: Path) -> None:
+    cfg = load_config(_write(tmp_path, 'owner_names = ["Jo", "Al Li"]\n'))
+    assert cfg.owner_names == ("Jo", "Al Li")
+    assert cfg.pii_terms() == ("Jo", "Al Li", "Al", "Li")
+
+
+def test_pii_terms_dedup_uses_upper_case_folding() -> None:
+    # "Groß".upper() == "GROSS"; lower() would keep both spellings.
+    cfg = Config(("Groß",), ("GROSS",), Path("d"), Path("r"))
+    assert cfg.pii_terms() == ("Groß",)
