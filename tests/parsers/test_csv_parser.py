@@ -180,3 +180,41 @@ def test_csv_error_is_static(where: str) -> None:
 def test_quoted_crlf_inside_description_is_kept() -> None:
     data = b'Date,Description,Amount\r\n01 Mar. 2026,"A\r\nB",4.50\r\n'
     assert [r.description for r in parse_csv(data, AMEX)[0]] == ["A\r\nB"]
+
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"]
+MONTHS += ["Nov", "Dec"]
+LONG = {"June": 6, "July": 7, "Sept": 9, "Sep": 9, "May": 5}
+
+
+def _amex_date(cell: str) -> date:
+    hdr = ",".join(AMEX_HEADER)
+    row = [cell, "", "X", "", "", "1.00", "", "", ""]
+    rows, _ = parse_csv(_csv(hdr, ",".join(row)), AMEX)
+    return rows[0].date
+
+
+@pytest.mark.parametrize(("n", "abbr"), list(enumerate(MONTHS, 1)))
+@pytest.mark.parametrize("dot", [".", ""])
+@pytest.mark.parametrize("case", [str, str.upper, str.lower])
+def test_amex_month_abbreviations(n: int, abbr: str, dot: str, case: type) -> None:
+    assert _amex_date(f"02 {case(abbr)}{dot} 2026") == date(2026, n, 2)
+
+
+@pytest.mark.parametrize(("name", "n"), LONG.items())
+@pytest.mark.parametrize("dot", [".", ""])
+def test_amex_long_month_names(name: str, n: int, dot: str) -> None:
+    assert _amex_date(f"15 {name}{dot} 2026") == date(2026, n, 15)
+
+
+def test_amex_bad_month_still_static_error() -> None:
+    with pytest.raises(ParseError) as e:
+        _amex_date("02 Foo. 2026")
+    assert str(e.value) == "could not parse Date in row 1"
+    assert e.value.__cause__ is None
+    assert e.value.__context__ is None
+
+
+def test_rogers_iso_date_unaffected() -> None:
+    rows, _ = parse_csv(rogers_csv(TXNS), ROGERS)
+    assert rows[0].date == date(2026, 3, 1)

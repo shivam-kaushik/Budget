@@ -88,3 +88,11 @@ def test_detect_ofx_header_only_in_first_512_bytes(
     late = b" " * 504 + b"OFXHEADER"
     with pytest.raises(UnknownFormatError):
         parse_any(late, [])
+
+
+def test_padded_headers_end_to_end() -> None:
+    data = amex_csv(TXNS, inject_canaries=False).decode("utf-8-sig")
+    head, rest = data.split("\r\n", 1) if "\r\n" in data else data.split("\n", 1)
+    padded = ", ".join(f" {c} " for c in head.split(",")) + "\n" + rest
+    source, rows, _ = parse_any(padded.encode(), load_profiles())
+    assert (source, rows[0].description) == ("amex_ca", "COFFEE")

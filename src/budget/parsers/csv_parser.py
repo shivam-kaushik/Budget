@@ -16,19 +16,31 @@ def _decode(data: bytes, encoding: str) -> str | None:
         return None
 
 
-def _read(
+def read_csv(
     text: str, skip: int
 ) -> tuple[list[str] | None, list[dict[str, str | None]]] | None:
     """csv errors can quote content, so report failure as None, never the error."""
     try:
         reader = csv.DictReader(islice(io.StringIO(text, newline=""), skip, None))
         names = reader.fieldnames
-        return (None if names is None else list(names)), list(reader)
+        if names is None:
+            return None, list(reader)
+        # Strip before reading rows so row keys match the stripped names.
+        reader.fieldnames = [n.strip() for n in names]
+        return reader.fieldnames, list(reader)
     except csv.Error:
         return None
 
 
+_MONTHS = {"SEPT": "SEP", "JUNE": "JUN", "JULY": "JUL"}
+
+
 def _date(text: str, fmt: str) -> datetime.date | None:
+    if "%b" in fmt:
+        # Banks print "Sept." / "June" / "01 May"; strptime wants bare 3-letter months.
+        words = text.replace(".", "").split()
+        text = " ".join(_MONTHS.get(w.upper(), w) for w in words)
+        fmt = fmt.replace("%b.", "%b")
     try:
         return datetime.datetime.strptime(text, fmt).date()
     except ValueError:
@@ -50,7 +62,7 @@ def parse_csv(data: bytes, profile: Profile) -> tuple[list[RawRow], int]:
     text = _decode(data, profile.encoding)
     if text is None:
         raise UnknownFormatError(f"statement is not valid {profile.encoding}")
-    read = _read(text, profile.skip_lines)
+    read = read_csv(text, profile.skip_lines)
     if read is None:
         raise UnknownFormatError("statement is not valid CSV")
     fieldnames, records = read

@@ -1,9 +1,5 @@
-import csv
-import io
-from itertools import islice
-
 from budget.models import RawRow
-from budget.parsers.csv_parser import parse_csv
+from budget.parsers.csv_parser import parse_csv, read_csv
 from budget.parsers.errors import UnknownFormatError
 from budget.parsers.ofx_parser import parse_ofx
 from budget.parsers.profiles import Profile
@@ -15,10 +11,10 @@ def _matches(data: bytes, p: Profile) -> bool:
     """Decode/csv failures mean 'no match'; never surface the error."""
     try:
         text = data.decode(p.encoding)
-        lines = islice(io.StringIO(text, newline=""), p.skip_lines, None)
-        header = {c.strip() for c in next(csv.reader(lines), [])}
-    except (UnicodeDecodeError, csv.Error):
+    except UnicodeDecodeError:
         return False
+    read = read_csv(text, p.skip_lines)
+    header = set(read[0] or []) if read else set()
     return {p.date_column, p.description_column, p.amount_column} <= header
 
 
