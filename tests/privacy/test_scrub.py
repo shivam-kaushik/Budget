@@ -7,7 +7,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 from scrub_cases import CASES
 
-from budget.privacy.guard import find_pii, name_re
+from budget.privacy.guard import PiiHit, find_pii, name_re
 from budget.privacy.scrub import P2P_RE, ScrubResult, scrub
 
 TOKENS = "[CARD] [EMAIL] [PHONE] [POSTAL] [NUM] E-TRANSFER [PERSON]"
@@ -180,3 +180,51 @@ def test_masked_prefix_never_shields_full_card(
     body = sep.join(card[i : i + size] for i in range(0, n, size))
     digits = re.sub(r"\D", "", scrub(f"AMAZON {mask}{gap}{body}", []).text)
     assert not any(card[i : i + 8] in digits for i in range(n - 7))
+
+
+OWNER = ["Shivam Kaushik"]
+TERMS = ["Shivam Kaushik", "Shivam", "Kaushik"]
+GLUED = [
+    ("shivam_kaushik", "[PERSON]"),
+    ("VENMO SHIVAM_K", "VENMO [PERSON]_K"),
+    ("SHIVAM2024", "[PERSON]2024"),
+    ("PAYPAL *SHIVAMKAUSHIK", "PAYPAL *[PERSON]"),
+    ("SHIVAM9KAUSHIK", "[PERSON]"),
+    ("SHIVAM.KAUSHIK", "[PERSON]"),
+]
+
+
+@pytest.mark.parametrize(("text", "expected"), GLUED)
+def test_glued_owner_name(text: str, expected: str) -> None:
+    assert find_pii(text, TERMS) == [PiiHit("name")]
+    out = scrub(text, TERMS).text
+    assert out == expected
+    assert find_pii(out, TERMS) == []
+
+
+def test_accented_name_glued() -> None:
+    out = scrub("PAY_JOSÉ_GARCÍA", ["José García"]).text
+    assert out == "PAY_[PERSON]"
+    assert find_pii("XJOSÉX", ["José"]) == []  # letters on either edge: no match
+    assert find_pii("1JOSÉ_", ["José"]) == [PiiHit("name")]
+
+
+def test_letter_edges_still_protect_merchants() -> None:
+    assert scrub("ANNAPOLIS MALL", ["Ann"]).text == "ANNAPOLIS MALL"
+
+
+@given(st.sampled_from(["", "_", "1", "99", ".", " ", "-"]), st.booleans())
+def test_name_joined_property(sep: str, lower: bool) -> None:
+    text = f"X {'Shivam' + sep + 'Kaushik'} Y"
+    text = text.lower() if lower else text
+    out = scrub(text, OWNER).text
+    assert out == "X [PERSON] Y"
+    assert find_pii(out, OWNER) == []
+
+
+@given(st.sampled_from(["", "_", "1", "2024", "-"]), st.sampled_from(["", "_", "7"]))
+def test_name_digit_adjacent_property(pre: str, post: str) -> None:
+    out = scrub(f"A {pre}SHIVAM{post} B", ["Shivam"]).text
+    assert "SHIVAM" not in out
+    assert find_pii(out, ["Shivam"]) == []
+    assert scrub(out, ["Shivam"]).text == out
