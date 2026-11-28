@@ -118,3 +118,10 @@ def test_pii_terms_adds_name_tokens_dedup() -> None:
         Path("r"),
     )
     assert cfg.pii_terms() == ("Shivam Kaushik", "shivam", "A B", "Kaushik", "ACME")
+
+
+def test_pii_terms_drops_tokens_equal_to_scrub_tokens() -> None:
+    cfg = Config(
+        ("Card Num Transfer Doe", "e-transfer Person"), (), Path("d"), Path("r")
+    )
+    assert cfg.pii_terms() == ("Card Num Transfer Doe", "e-transfer Person", "Doe")

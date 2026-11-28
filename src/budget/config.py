@@ -22,7 +22,12 @@ class Config:
 
     def pii_terms(self) -> tuple[str, ...]:
         """Full names, then each name token (>=2 chars), then deny terms."""
-        tokens = [t for n in self.owner_names for t in n.split() if len(t) >= 2]
+        tokens = [
+            t
+            for n in self.owner_names
+            for t in n.split()
+            if len(t) >= 2 and t.upper() not in _TOKEN_WORDS
+        ]
         seen: dict[str, str] = {}
         for term in (*self.owner_names, *tokens, *self.deny_terms):
             seen.setdefault(term.upper(), term)

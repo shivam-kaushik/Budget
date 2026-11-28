@@ -90,3 +90,23 @@ def test_parse_amount_roundtrip(cents: int) -> None:
 )
 def test_fmt_cents_table(cents: int, text: str) -> None:
     assert fmt_cents(cents) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\u0661\u0662\u0663",
+        "1\u0663.00",
+        "\uff15",
+        "1234567890123456",
+        "1,234,567,890,123,456",
+    ],
+)
+def test_parse_amount_rejects_non_ascii_and_overlong(text: str) -> None:
+    with pytest.raises(AmountError):
+        parse_amount(text)
+
+
+def test_parse_amount_accepts_fifteen_integer_digits() -> None:
+    assert parse_amount("123456789012345.67") == 12345678901234567
+    assert parse_amount("999,999,999,999,999") == 99999999999999900
