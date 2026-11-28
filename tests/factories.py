@@ -1,0 +1,197 @@
+"""Synthetic statement factories with PII canaries (test-only)."""
+
+import csv
+import io
+import random
+from dataclasses import dataclass
+from datetime import date
+
+from hypothesis import strategies as st
+from hypothesis.strategies import SearchStrategy
+
+CANARIES: dict[str, str] = {
+    "name": "QZXCANARY VLMTEST",
+    "card": "4539 1488 0343 6467",
+    "email": "canary.qzx@example.com",
+    "phone": "416-555-0199",
+    "postal": "M5V 3L9",
+    "address": "77 QZXCANARY STREET",
+    "ref": "8800112233",
+}
+NEUTRAL: dict[str, str] = {
+    "name": "TEST HOLDER",
+    "card": "0000",
+    "email": "none",
+    "phone": "none",
+    "postal": "XXX",
+    "address": "NONE",
+    "ref": "REF",
+}
+P2P = (
+    f"INTERAC E-TRANSFER TO {CANARIES['name']} {CANARIES['email']} {CANARIES['phone']}"
+)
+
+AMEX_HEADER = [
+    "Date",
+    "Date Processed",
+    "Description",
+    "Cardmember",
+    "Card Number",
+    "Amount",
+    "Address",
+    "Postal Code",
+    "Reference",
+]
+ROGERS_HEADER = [
+    "Date",
+    "Posted Date",
+    "Reference Number",
+    "Activity Type",
+    "Activity Status",
+    "Card Number",
+    "Merchant Category Description",
+    "Merchant Name",
+    "Merchant City",
+    "Merchant Postal Code",
+    "Amount",
+    "Name on Card",
+]
+
+
+@dataclass(frozen=True)
+class FakeTxn:
+    date: date
+    merchant: str
+    amount_cents: int
+    category_hint: str | None
+
+
+def luhn_card(rng: random.Random, length: int = 16) -> str:
+    body = [rng.randrange(10) for _ in range(length - 1)]
+    total = 0
+    for i, d in enumerate(reversed(body)):  # check digit not yet appended
+        if i % 2 == 0:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return "".join(map(str, body)) + str((10 - total % 10) % 10)
+
+
+def _plain(cents: int) -> str:
+    return f"{'-' if cents < 0 else ''}{abs(cents) // 100}.{abs(cents) % 100:02d}"
+
+
+def _dollars(cents: int) -> str:
+    return f"{'-' if cents < 0 else ''}${abs(cents) // 100:,}.{abs(cents) % 100:02d}"
+
+
+def _with_p2p(rows: list[FakeTxn], inject: bool) -> list[FakeTxn]:
+    if not inject:
+        return rows
+    return [*rows, FakeTxn(date(2026, 3, 7), P2P, 5000, None)]
+
+
+def _csv(header: list[str], lines: list[list[str]]) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(header)
+    w.writerows(lines)
+    return buf.getvalue()
+
+
+def amex_csv(rows: list[FakeTxn], *, inject_canaries: bool = True) -> bytes:
+    c = CANARIES if inject_canaries else NEUTRAL
+    lines = [
+        [
+            f"{t.date:%d} {t.date:%b}. {t.date:%Y}",
+            f"{t.date:%d} {t.date:%b}. {t.date:%Y}",
+            t.merchant,
+            c["name"],
+            c["card"],
+            _plain(t.amount_cents),
+            f"{c['address']} {c['email']} {c['phone']}",
+            c["postal"],
+            c["ref"],
+        ]
+        for t in _with_p2p(rows, inject_canaries)
+    ]
+    return _csv(AMEX_HEADER, lines).encode("utf-8-sig")
+
+
+def rogers_csv(
+    rows: list[FakeTxn], *, inject_canaries: bool = True, pending: int = 0
+) -> bytes:
+    c = CANARIES if inject_canaries else NEUTRAL
+    all_rows = _with_p2p(rows, inject_canaries)
+    extra = [
+        FakeTxn(date(2026, 3, 8), f"HOLD STORE {i}", 100, None)
+        for i in range(pending)
+    ]
+    lines = [
+        [
+            f"{t.date:%Y-%m-%d}",
+            f"{t.date:%Y-%m-%d}",
+            c["ref"],
+            "TRANS",
+            status,
+            c["card"],
+            t.category_hint or "",
+            t.merchant,
+            f"{c['email']} {c['phone']}",
+            c["postal"],
+            _dollars(t.amount_cents),
+            f"{c['name']} {c['address']}",
+        ]
+        for t, status in [(r, "APPROVED") for r in all_rows]
+        + [(r, "PENDING") for r in extra]
+    ]
+    return _csv(ROGERS_HEADER, lines).encode()
+
+
+def ofx_file(rows: list[FakeTxn], org: str = "ROGERS BANK") -> bytes:
+    card = CANARIES["card"].replace(" ", "")
+    trns = "".join(
+        f"<STMTTRN><TRNTYPE>{'DEBIT' if t.amount_cents > 0 else 'CREDIT'}"
+        f"<DTPOSTED>{t.date:%Y%m%d}<TRNAMT>{_plain(-t.amount_cents)}"
+        f"<FITID>{CANARIES['ref']}{i}<NAME>{t.merchant[:32]}"
+        f"<MEMO>{CANARIES['name']} {CANARIES['address']}</STMTTRN>\n"
+        for i, t in enumerate(rows)
+    )
+    body = (
+        "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\n"
+        "CHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n"
+        "<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS>"
+        f"<DTSERVER>20261127<LANGUAGE>ENG<FI><ORG>{org}<FID>1</FI></SONRS></SIGNONMSGSRSV1>\n"
+        "<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS>"
+        f"<CCSTMTRS><CURDEF>CAD<CCACCTFROM><ACCTID>{card}</CCACCTFROM>\n"
+        f"<BANKTRANLIST><DTSTART>20240101<DTEND>20261231\n{trns}</BANKTRANLIST>\n<LEDGERBAL><BALAMT>0<DTASOF>20261127</LEDGERBAL>\n"
+        "</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>\n"
+    )
+    return body.encode("ascii")
+
+
+_WORDS = [
+    "COFFEE",
+    "MARKET",
+    "GROCERY",
+    "TRANSIT",
+    "PHARMACY",
+    "BOOKS",
+    "CINEMA",
+    "FUEL",
+    "BAKERY",
+    "DINER",
+]
+fake_txns: SearchStrategy[list[FakeTxn]] = st.lists(
+    st.builds(
+        FakeTxn,
+        date=st.dates(date(2024, 1, 1), date(2026, 12, 31)),
+        merchant=st.lists(st.sampled_from(_WORDS), min_size=1, max_size=3).map(
+            " ".join
+        ),
+        amount_cents=st.integers(-50_000, 500_000).filter(lambda x: x != 0),
+        category_hint=st.sampled_from([None, "Grocery Stores", "Restaurants", "Fuel"]),
+    ),
+    max_size=30,
+)
