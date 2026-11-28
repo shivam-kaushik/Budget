@@ -54,3 +54,7 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 
 [tool.mutmut]
 paths_to_mutate = ["src/budget/"]
+
+[[tool.mypy.overrides]]
+module = "ofxtools.*"
+ignore_missing_imports = true

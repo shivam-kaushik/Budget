@@ -1,0 +1,50 @@
+import io
+from decimal import ROUND_HALF_UP, Decimal
+
+from ofxtools.Parser import OFXTree
+
+from budget.models import RawRow
+from budget.parsers.errors import ParseError
+
+
+def _source(org: str) -> str:
+    org = org.upper()
+    if "ROGERS" in org:
+        return "rogers"
+    if "AMEX" in org or "AMERICAN EXPRESS" in org:
+        return "amex_ca"
+    return "ofx"
+
+
+def _read(data: bytes) -> tuple[str, list[RawRow]] | None:
+    """ofxtools errors can quote content, so report failure as None, never the error."""
+    try:
+        tree = OFXTree()
+        tree.parse(io.BytesIO(data))
+        ofx = tree.convert()
+        rows = [
+            RawRow(
+                n,
+                t.dtposted.date(),
+                t.name or "",
+                -int((t.trnamt * 100).quantize(Decimal(1), ROUND_HALF_UP)),
+                None,
+            )
+            for n, t in enumerate(
+                (t for s in ofx.statements for t in s.transactions), 1
+            )
+        ]
+        return _source(ofx.fi.org), rows
+    except Exception:  # any failure must not leak statement text
+        return None
+
+
+def parse_ofx(data: bytes) -> tuple[str, list[RawRow]]:
+    """Read only ORG, DTPOSTED, TRNAMT and NAME; MEMO, ACCTID, FITID are never touched.
+
+    The error is raised outside the except block so no content-bearing context chains.
+    """
+    result = _read(data)
+    if result is None:
+        raise ParseError(0, "OFX")
+    return result
