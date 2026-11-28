@@ -1,3 +1,4 @@
+import csv
 import datetime
 import io
 import random
@@ -70,10 +71,50 @@ def test_rogers_csv_has_pending_rows() -> None:
     assert text.count("APPROVED") == len(ROWS) + 1  # +1 injected P2P row
 
 
+AMEX_WHITELIST = {"Date", "Date Processed", "Description", "Amount"}
+ROGERS_WHITELIST = {
+    "Date",
+    "Posted Date",
+    "Activity Type",
+    "Activity Status",
+    "Merchant Category Description",
+    "Merchant Name",
+    "Amount",
+}
+
+
 def test_every_canary_present_in_generated_csv() -> None:
-    for text in (amex_csv(ROWS).decode("utf-8-sig"), rogers_csv(ROWS).decode()):
+    cases = [
+        (amex_csv(ROWS).decode("utf-8-sig"), AMEX_WHITELIST),
+        (rogers_csv(ROWS, pending=1).decode(), ROGERS_WHITELIST),
+    ]
+    for text, whitelist in cases:
         for key, value in CANARIES.items():
             assert value in text, key
+        rows = list(csv.DictReader(io.StringIO(text)))
+        assert rows
+        for row in rows:
+            for col, val in row.items():
+                if col not in whitelist:
+                    assert any(c in val for c in CANARIES.values()), col
+
+
+def test_p2p_row_only_when_injected() -> None:
+    for text in (
+        amex_csv(ROWS).decode("utf-8-sig"),
+        rogers_csv(ROWS).decode(),
+    ):
+        assert any(
+            "E-TRANSFER" in r["Description" if "Description" in r else "Merchant Name"]
+            and CANARIES["name"]
+            in r["Description" if "Description" in r else "Merchant Name"]
+            for r in csv.DictReader(io.StringIO(text))
+        )
+    for text in (
+        amex_csv(ROWS, inject_canaries=False).decode("utf-8-sig"),
+        rogers_csv(ROWS, inject_canaries=False).decode(),
+    ):
+        assert "E-TRANSFER" not in text
 
 
 def test_no_canary_when_not_injected() -> None:
@@ -96,6 +137,10 @@ def test_ofx_file_parses_with_ofxtools() -> None:
     assert stmt.account.acctid == CANARIES["card"].replace(" ", "")
     amounts = [t.trnamt for t in stmt.transactions]
     assert [int(a * 100) for a in amounts] == [-1234, 1200]
+    for t in stmt.transactions:
+        assert CANARIES["name"] in t.memo
+        assert t.fitid.startswith(CANARIES["ref"])
+        assert len(t.name) <= 32
 
 
 @given(fake_txns)
