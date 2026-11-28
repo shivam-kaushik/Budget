@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import NoReturn
 
-from budget.analytics import compare_to_baseline, to_frame
+from budget.analytics import compare_to_baseline, month_total_cents, to_frame
 from budget.categorize.rules import save_user_rule
 from budget.config import Config, ConfigError, load_config
 from budget.insights import build_insights
@@ -126,7 +126,7 @@ def _summary(cfg: Config, args: argparse.Namespace) -> int:
     cmp = cmp[cmp["current_cents"] > 0]
     for cat, cents in zip(cmp["category"], cmp["current_cents"], strict=True):
         print(f"  {cat:<14}{fmt_cents(int(cents))}")
-    print(f"  {'Total':<14}{fmt_cents(int(cmp['current_cents'].sum()))}")
+    print(f"  {'Total':<14}{fmt_cents(month_total_cents(df, month))}")
     insights = build_insights(df, month)
     if insights:
         print()

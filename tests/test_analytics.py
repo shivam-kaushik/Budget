@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from budget.analytics import (
     compare_to_baseline,
+    month_total_cents,
     monthly_by_category,
     recurring,
     spending,
@@ -439,3 +440,14 @@ def test_recurring_typical_is_median_of_odd_count() -> None:
 def test_spikes_one_cent_baseline_counts() -> None:
     df = frame(tx("2026-01-05", 1), tx("2026-02-05", 6000))
     assert spikes(df, "2026-02")["category"].tolist() == ["Groceries"]
+
+
+def test_month_total_nets_refunds_and_skips_excluded() -> None:
+    df = frame(
+        tx("2026-03-01", 1000, D),
+        tx("2026-03-02", -3000, G),
+        tx("2026-03-03", -9999, Category.CARD_PAYMENT),
+        tx("2026-04-01", 500, D),
+    )
+    assert month_total_cents(df, "2026-03") == -2000
+    assert month_total_cents(df, "2030-01") == 0

@@ -9,6 +9,8 @@ from factories import CANARIES, FakeTxn, amex_csv
 
 import budget.cli
 import budget.pipeline
+from budget.analytics import to_frame
+from budget.api import views
 from budget.categorize.rules import load_user_rules
 from budget.cli import main
 from budget.models import Category
@@ -419,6 +421,25 @@ def test_summary_shows_one_cent_category(
     capsys.readouterr()
     assert run(conf, "summary") == 0
     assert "  Groceries     $0.01" in capsys.readouterr().out
+
+
+def test_summary_total_matches_api_when_refund_exceeds_charge(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [
+        FakeTxn(date(2026, 3, 1), "STARBUCKS", 1000, None),
+        FakeTxn(date(2026, 3, 2), "LOBLAWS", -3000, None),
+    ]
+    p = tmp_path / "refund.csv"
+    p.write_bytes(amex_csv(rows, inject_canaries=False))
+    run(conf, "import", str(p))
+    capsys.readouterr()
+    assert run(conf, "summary") == 0
+    out = capsys.readouterr().out
+    assert f"  {'Total':<14}-$20.00\n" in out
+    with closing(connect(conf.parent / "data/budget.db")) as conn:
+        df = to_frame(fetch_txns(conn))
+    assert views.overview(df, "2026-03")["total_cents"] == -2000
 
 
 def test_config_defaults_to_budget_toml_in_cwd(

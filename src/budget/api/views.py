@@ -10,6 +10,7 @@ import pandas as pd
 from budget.analytics import (
     _half_up,
     compare_to_baseline,
+    month_total_cents,
     monthly_by_category,
     recurring,
     top_merchants,
@@ -26,7 +27,7 @@ def months(df: pd.DataFrame) -> list[str]:
 
 def overview(df: pd.DataFrame, month: str) -> dict[str, Any]:
     cmp = compare_to_baseline(df, month)
-    total, base = int(cmp["current_cents"].sum()), int(cmp["baseline_cents"].sum())
+    total, base = month_total_cents(df, month), int(cmp["baseline_cents"].sum())
     return {
         "month": month,
         "total_cents": total,

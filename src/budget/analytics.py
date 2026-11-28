@@ -47,6 +47,12 @@ def spending(df: pd.DataFrame) -> pd.DataFrame:
     return df[~df["category"].isin(_EXCLUDED)]
 
 
+def month_total_cents(df: pd.DataFrame, month: str) -> int:
+    """Net spending for a month; refunds offset charges (shared by CLI and API)."""
+    sp = spending(df)
+    return int(sp.loc[sp["month"] == month, "amount_cents"].sum())
+
+
 def monthly_by_category(df: pd.DataFrame) -> pd.DataFrame:
     sp = spending(df)
     if sp.empty:
