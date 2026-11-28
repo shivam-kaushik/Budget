@@ -34,7 +34,8 @@ def insert_txns(conn: sqlite3.Connection, txns: Sequence[CleanTxn]) -> tuple[int
     with conn:  # one transaction: any exception rolls back everything
         for t in txns:
             added += conn.execute(
-                "INSERT INTO txns (id, source, date, description, merchant, amount_cents, category)"
+                "INSERT INTO txns (id, source, date, description, merchant,"
+                " amount_cents, category)"
                 " VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
                 (
                     t.id,
