@@ -125,8 +125,7 @@ def rogers_csv(
     c = CANARIES if inject_canaries else NEUTRAL
     all_rows = _with_p2p(rows, inject_canaries)
     extra = [
-        FakeTxn(date(2026, 3, 8), f"HOLD STORE {i}", 100, None)
-        for i in range(pending)
+        FakeTxn(date(2026, 3, 8), f"HOLD STORE {i}", 100, None) for i in range(pending)
     ]
     lines = [
         [
