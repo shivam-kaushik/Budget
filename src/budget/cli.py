@@ -11,17 +11,19 @@ from pathlib import Path
 from typing import NoReturn
 
 from budget.analytics import compare_to_baseline, month_total_cents, to_frame
-from budget.categorize.rules import save_user_rule
+from budget.categorize.rules import load_user_rules, save_user_rule
 from budget.config import Config, ConfigError, load_config
 from budget.insights import build_insights
 from budget.models import Category
 from budget.money import fmt_cents
 from budget.parsers.errors import ParseError, UnknownFormatError
+from budget.parsers.pdf_parser import diagnose_pdf
 from budget.pipeline import import_bytes
 from budget.privacy.guard import PiiLeakError
 from budget.store.db import (
     connect,
     fetch_txns,
+    recategorize_uncategorized,
     set_category,
     uncategorized_merchants,
 )
@@ -111,6 +113,19 @@ def _review_all(cfg: Config, conn: sqlite3.Connection) -> int:
     return 0
 
 
+def _recategorize(cfg: Config, args: argparse.Namespace) -> int:
+    with closing(connect(cfg.db_path)) as conn:
+        n = recategorize_uncategorized(conn, load_user_rules(cfg.rules_path))
+        left = sum(n for _, n in uncategorized_merchants(conn))
+    print(f"{n} recategorized, {left} still uncategorized")
+    return 0
+
+
+def _pdfcheck(cfg: Config, args: argparse.Namespace) -> int:
+    print(diagnose_pdf(Path(args.file).read_bytes()))
+    return 0
+
+
 def _summary(cfg: Config, args: argparse.Namespace) -> int:
     if args.month is not None and not _MONTH.fullmatch(args.month):
         raise _UserError("month must be YYYY-MM")
@@ -151,8 +166,12 @@ def _parser() -> _Parser:
     p = _Parser(prog="budget")
     p.add_argument("--config", type=Path, default=Path("budget.toml"))
     sub = p.add_subparsers(dest="cmd")
-    imp = sub.add_parser("import", help="Import statement files (CSV/OFX)")
+    imp = sub.add_parser("import", help="Import statement files (CSV/OFX/PDF)")
     imp.add_argument("files", nargs="+")
+    sub.add_parser("recategorize", help="Re-apply built-in rules to uncategorized rows")
+    sub.add_parser(
+        "pdfcheck", help="Count what a PDF yields (no statement text)"
+    ).add_argument("file")
     sub.add_parser("review", help="Categorize uncategorized merchants")
     sub.add_parser("summary", help="Show a month's spending").add_argument("--month")
     dash = sub.add_parser("dashboard", help="Open the local web dashboard")
@@ -162,6 +181,8 @@ def _parser() -> _Parser:
 
 _COMMANDS: dict[str, Callable[[Config, argparse.Namespace], int]] = {
     "import": _import,
+    "recategorize": _recategorize,
+    "pdfcheck": _pdfcheck,
     "review": _review,
     "summary": _summary,
     "dashboard": _dashboard,

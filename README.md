@@ -1,7 +1,7 @@
 # Budget
 
 A local-only, privacy-first expense tracker. Import bank statements (Amex CA and
-Rogers CSV, or OFX), categorize spending, and explore it in a 3D dashboard.
+Rogers CSV, OFX, or PDF), categorize spending, and explore it in a 3D dashboard.
 
 ## Privacy guarantees
 
@@ -12,6 +12,8 @@ Rogers CSV, or OFX), categorize spending, and explore it in a 3D dashboard.
 - A last-line guard re-checks every scrubbed row and aborts the whole import on a hit.
 - Error messages never include statement text or your configured names.
 - Only a whitelist of columns is read from a statement; the rest is never touched.
+- No AI or LLM anywhere: parsing, scrubbing and categorizing are plain Python code
+  (regex and rules). The app never calls any outside service.
 
 ## Setup
 
@@ -30,7 +32,8 @@ Edit `budget.toml` (it is git-ignored in your own copy; never commit it):
 ## Use
 
 ```sh
-uv run budget import FILE...   # scrub, dedupe, categorize, store
+uv run budget import FILE...   # CSV, OFX or PDF: scrub, dedupe, categorize, store
+uv run budget recategorize     # re-apply built-in rules to uncategorized rows
 uv run budget review           # assign categories to unknown merchants
 uv run budget summary          # spending for the latest month (--month YYYY-MM)
 ```
@@ -43,7 +46,27 @@ make web-build
 uv run budget dashboard
 ```
 
+The dashboard also has an **Import** panel: choose a PDF, CSV or OFX file. The file goes
+only to the local server on `127.0.0.1`, is held in memory, is scrubbed, and is never
+saved. The panel reports counts and the kinds of data removed, never the text.
+
 You can delete the original statement files after a successful import.
+
+## PDF statements
+
+PDF parsing keeps only lines shaped `date [date] description amount` and drops every
+other line (name, address, card number, balances) before scrubbing. Layouts vary by
+bank, so this is best-effort: compare the "added" count with your statement. Lines
+with no year (`Jan 12`) take the year from the statement text; if that is ambiguous the
+import fails instead of guessing. Scanned (image-only) PDFs are not supported: there
+is no OCR. Password-protected PDFs must be unlocked first.
+
+## Using this with an AI assistant
+
+The app itself never sends data anywhere. But an AI coding assistant (such as the one
+that built this) sees whatever you show it: files it opens, command output it runs, text
+you paste. Run `budget import` and the dashboard in your own terminal, and do not open,
+paste or `cat` real statements or the database in the assistant session.
 
 ## Before first real import
 

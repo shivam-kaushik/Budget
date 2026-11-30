@@ -16,6 +16,7 @@ from budget.store.db import (
     fetch_txns,
     has_rows_in_range,
     insert_txns,
+    recategorize_uncategorized,
     set_category,
     uncategorized_merchants,
 )
@@ -146,3 +147,22 @@ def test_connect_creates_missing_parent_dirs(tmp_path: Path) -> None:
     db = tmp_path / "a" / "b" / "budget.db"
     connect(db).close()
     assert db.is_file()
+
+
+def test_recategorize_uncategorized_applies_rules(tmp_db_path: Path) -> None:
+    d = date(2025, 1, 1)
+    with closing(connect(tmp_db_path)) as conn:
+        insert_txns(
+            conn,
+            mk([(d, 1, "LOBLAWS 12"), (d, 2, "ZZQX"), (d, 3, "MINE X")])
+            + mk([(d, 4, "NETFLIX")], Category.DINING),
+        )
+        rules = {"MINE": Category.HEALTH}
+        assert recategorize_uncategorized(conn, rules) == 2
+        cats = {t.description: t.category for t in fetch_txns(conn)}
+        assert cats == {
+            "LOBLAWS 12": Category.GROCERIES,
+            "ZZQX": Category.UNCATEGORIZED,
+            "MINE X": Category.HEALTH,
+            "NETFLIX": Category.DINING,
+        }

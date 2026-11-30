@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 import pytest
-from factories import CANARIES, api_client
+from factories import CANARIES, api_client, pdf_file
 from fastapi.testclient import TestClient
 
 from budget.config import Config
@@ -41,3 +41,18 @@ def test_fixture_matches_api(client: TestClient, name: str) -> None:
     assert find_pii(text, ["QZXCANARY"]) == []
     for v in CANARIES.values():
         assert v not in text
+
+
+def test_import_fixture_matches_api(api_cfg: Config) -> None:
+    pdf = pdf_file([["Jan 5, 2026 SHOP 4.50"]])
+    r = api_client(api_cfg).post(
+        "/api/import",
+        content=pdf,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert r.status_code == 200
+    text = json.dumps(r.json(), sort_keys=True, indent=2) + "\n"
+    path = FIXTURES / "import.json"
+    if os.environ.get("UPDATE_FIXTURES") == "1":
+        path.write_text(text, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == text

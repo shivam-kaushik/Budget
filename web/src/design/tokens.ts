@@ -21,12 +21,17 @@ export type ThemeName = "light" | "dark";
 
 export interface Theme {
   bg: string;
+  /** Chart and table background: the surface a chart sits on. */
   ground: string;
+  sidebar: string;
   surface: string;
   raised: string;
   border: string;
   text: string;
   textMuted: string;
+  accent: string;
+  /** Text on an accent-filled control. */
+  accentInk: string;
   focus: string;
   over: string;
   under: string;
@@ -35,16 +40,19 @@ export interface Theme {
 
 export const themes: Record<ThemeName, Theme> = {
   light: {
-    bg: "#f4f2ee",
-    ground: "#e9e6df",
-    surface: "#fbfaf7",
-    raised: "#ffffff",
-    border: "#dedad2",
-    text: "#1a1d23",
-    textMuted: "#5a606b",
+    bg: "#f3f4f7",
+    ground: "#ffffff",
+    sidebar: "#ffffff",
+    surface: "#ffffff",
+    raised: "#f6f7f9",
+    border: "#e3e6ec",
+    text: "#12141a",
+    textMuted: "#586070",
+    accent: "#0b7f5d",
+    accentInk: "#ffffff",
     focus: "#2f4fb8",
-    over: "#9b2c22",
-    under: "#1d6b3a",
+    over: "#b3261e",
+    under: "#146c3c",
     category: {
       Groceries: "#1f6b33",
       Dining: "#c8439a",
@@ -62,15 +70,18 @@ export const themes: Record<ThemeName, Theme> = {
     },
   },
   dark: {
-    bg: "#0f1216",
-    ground: "#161a20",
-    surface: "#161a20",
-    raised: "#1d222a",
-    border: "#2a303a",
-    text: "#e8eaed",
-    textMuted: "#9aa1ab",
-    focus: "#8fb0ff",
-    over: "#ff8a7a",
+    bg: "#0a0c10",
+    ground: "#12151b",
+    sidebar: "#0d1015",
+    surface: "#12151b",
+    raised: "#1a1e27",
+    border: "#252a36",
+    text: "#eceef2",
+    textMuted: "#9aa2b0",
+    accent: "#5ee6b8",
+    accentInk: "#04231a",
+    focus: "#9db8ff",
+    over: "#ff8f80",
     under: "#6fd394",
     category: {
       Groceries: "#2a8c48",
@@ -84,7 +95,7 @@ export const themes: Record<ThemeName, Theme> = {
       Travel: "#1fb0c0",
       Health: "#a8622e",
       Transfers: "#737a85",
-      "Card payment": "#9aa1ab",
+      "Card payment": "#9aa2b0",
       Uncategorized: "#a39fc4",
     },
   },
@@ -92,8 +103,7 @@ export const themes: Record<ThemeName, Theme> = {
 
 export const type = {
   sans: "'Manrope Variable', system-ui, sans-serif",
-  mono: "'JetBrains Mono Variable', ui-monospace, monospace",
-  sizePx: { xs: 12, sm: 14, md: 16, lg: 20, xl: 28, xxl: 40 },
+  sizePx: { xs: 12, sm: 13, md: 15, lg: 18, xl: 26, xxl: 44 },
   lineHeight: { tight: 1.15, body: 1.5 },
   weight: { regular: 400, medium: 500, strong: 650 },
 } as const;
@@ -108,7 +118,7 @@ export const space = {
   7: 48,
   8: 64,
 } as const;
-export const radius = { sm: 4, md: 8, lg: 12, pill: 999 } as const;
+export const radius = { sm: 6, md: 10, lg: 16, pill: 999 } as const;
 export const elevation = {
   light: {
     1: "0 1px 2px rgba(26, 29, 35, 0.06), 0 1px 1px rgba(26, 29, 35, 0.04)",
@@ -122,44 +132,12 @@ export const elevation = {
 } as const;
 
 export const motion = {
-  towerMs: 600,
-  towerEasing: [0.22, 1, 0.36, 1],
-  hoverMs: 120,
-  hoverEasing: [0, 0, 1, 1], // linear
-  hoverEmissiveIntensity: 0.35,
+  hoverMs: 140,
+  hoverEasing: [0.22, 1, 0.36, 1],
+  barMs: 500,
   scrubberMs: 180,
   scrubberEasing: [0.4, 0, 0.2, 1],
   panelMs: 240,
   panelEasing: [0.22, 1, 0.36, 1],
-  cameraResetMs: 600,
   reducedMs: 0,
-} as const;
-
-export const scene = {
-  cameraElevationDeg: 30,
-  cameraAzimuthDeg: -20,
-  fovDeg: 35,
-  maxHeight: 10,
-  spacing: 1.6,
-  footprint: 1.0,
-  minHeight: 0.05,
-  foundationHeight: 0.04,
-  excludedOpacity: 0.35,
-  groundRoughness: 1,
-  // Selected-tower outline ring on the ground, as fractions of the footprint.
-  selectedRing: { inner: 0.78, outer: 0.84 },
-  recurringRingWidth: 0.06,
-  // Lift for flat ground decals (rings, shadow catcher) so they don't z-fight the ground.
-  decalY: 0.005,
-  roughness: 0.55,
-  metalness: 0.05,
-  keyLight: { elevationDeg: 50, azimuthDeg: -35, intensity: 1.6, distance: 30 },
-  hemiIntensity: { light: 0.9, dark: 0.55 },
-  shadowOpacity: { light: 0.25, dark: 0.4 },
-  shadowMapSize: 1024,
-  orbit: {
-    elevationDeg: { min: 15, max: 60 },
-    azimuthDeg: { min: -45, max: 45 },
-    zoom: { min: 0.6, max: 1.5 },
-  },
 } as const;

@@ -1,6 +1,7 @@
 """HTTP surface only: validation and wiring; computation lives in views."""
 
 import sqlite3
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import closing
 from typing import Annotated, Any
@@ -12,6 +13,9 @@ from pydantic import BaseModel, StringConstraints, field_validator
 from budget.analytics import to_frame
 from budget.api import views
 from budget.models import Category
+from budget.parsers.errors import ParseError, UnknownFormatError
+from budget.pipeline import import_bytes
+from budget.privacy.guard import PiiLeakError
 from budget.store.db import connect, fetch_txns
 
 # ASCII digits only; Rust-regex `$` is end-of-text, so "2026-03\n" fails.
@@ -46,6 +50,8 @@ class ReviewIn(BaseModel):
             raise ValueError("category must not be Uncategorized")
         return v
 
+
+MAX_UPLOAD = 20 * 1024 * 1024
 
 router = APIRouter(prefix="/api")
 
@@ -93,6 +99,30 @@ async def review_queue(conn: Conn) -> list[dict[str, Any]]:
 async def apply_review(body: ReviewIn, conn: Conn, request: Request) -> dict[str, int]:
     cfg = request.app.state.cfg
     return views.apply_review(conn, cfg.rules_path, body.merchant, body.category)
+
+
+@router.post("/import")
+async def import_statement(request: Request, conn: Conn) -> dict[str, Any]:
+    """Raw file body, held in memory only (P4). The reply carries counts, never text."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, "file too large")
+    try:
+        r = import_bytes(bytes(data), conn, request.app.state.cfg)
+    except (PiiLeakError, ParseError, UnknownFormatError) as e:
+        raise HTTPException(422, str(e)) from None  # messages carry no statement text
+    return {
+        "source": r.source,
+        "parsed": r.parsed,
+        "added": r.added,
+        "duplicates": r.skipped_duplicates,
+        "pending_skipped": r.skipped_pending,
+        "overlap": r.overlap,
+        "uncategorized": r.uncategorized,
+        "removed": dict(Counter(k for c in r.changes for k in c.removed)),
+    }
 
 
 @router.get("")

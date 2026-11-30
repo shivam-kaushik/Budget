@@ -1,4 +1,5 @@
 import categories from "./__fixtures__/categories.json";
+import importResult from "./__fixtures__/import.json";
 import merchants from "./__fixtures__/merchants.json";
 import overview from "./__fixtures__/overview.json";
 import review from "./__fixtures__/review.json";
@@ -7,6 +8,7 @@ import trends from "./__fixtures__/trends.json";
 import {
   SPENDING_EXCLUDED,
   isCategory,
+  isImportResult,
   isMerchantRows,
   isOverview,
   isReviewItems,
@@ -38,6 +40,7 @@ const cases: [string, unknown, (v: unknown) => boolean][] = [
   ["merchants", merchants, isMerchantRows],
   ["subscriptions", subscriptions, isSubscriptions],
   ["review", review, isReviewItems],
+  ["import", importResult, isImportResult],
 ];
 
 describe.each(cases)("%s fixture", (_name, fixture, guard) => {
@@ -75,6 +78,12 @@ describe("guard edge cases", () => {
     expect(isMerchantRows({})).toBe(false);
     expect(isSubscriptions([{ ...subscriptions[0], typical_cents: "1" }])).toBe(false);
     expect(isReviewItems([{ merchant: "A", count: "2" }])).toBe(false);
+  });
+  it("rejects a malformed import result", () => {
+    expect(isImportResult({ ...importResult, overlap: 1 })).toBe(false);
+    expect(isImportResult({ ...importResult, removed: { card: 1.5 } })).toBe(false);
+    expect(isImportResult({ ...importResult, removed: [] })).toBe(false);
+    expect(isImportResult({ ...importResult, source: 1 })).toBe(false);
   });
   it("knows all 13 categories", () => {
     expect(categories.every(isCategory)).toBe(true);

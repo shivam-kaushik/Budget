@@ -1,6 +1,8 @@
 """Loopback hardening: Host allow-list, POST origin/content-type check, headers."""
 
+import sys
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -19,6 +21,7 @@ HEADERS = {
 _ORIGINS = ("http://127.0.0.1:8765", "http://localhost:8765")
 _DEV_ORIGIN = "http://localhost:5173"
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_UPLOAD_PATH = "/api/import"  # raw file body; every other write is JSON
 
 Next = Callable[[Request], Awaitable[Response]]
 
@@ -38,10 +41,15 @@ def add_security(app: FastAPI, dev: bool) -> None:
     async def check_origin(request: Request, call_next: Next) -> Response:
         if request.method not in _SAFE_METHODS:
             origin = request.headers.get("origin")
-            ctype = request.headers.get("content-type", "")
-            if (origin is not None and origin not in allowed) or (
-                ctype.split(";")[0].strip().lower() != "application/json"
-            ):
+            ctype = (
+                request.headers.get("content-type", "").split(";")[0].strip().lower()
+            )
+            want = (
+                "application/octet-stream"
+                if request.url.path == _UPLOAD_PATH
+                else "application/json"
+            )
+            if (origin is not None and origin not in allowed) or ctype != want:
                 return JSONResponse({"detail": "forbidden"}, status_code=403)
         return await call_next(request)
 
@@ -60,7 +68,21 @@ def add_security(app: FastAPI, dev: bool) -> None:
     async def harden(request: Request, call_next: Next) -> Response:
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as e:
+            # Type and location only: messages and values may hold statement text.
+            tb = e.__traceback__
+            while tb is not None and tb.tb_next is not None:
+                tb = tb.tb_next
+            where = (
+                f"{Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno}"
+                if tb
+                else "?"
+            )
+            print(
+                f"internal error: {type(e).__name__} at {where}",
+                file=sys.stderr,
+                flush=True,
+            )
             response = JSONResponse({"detail": "internal error"}, status_code=500)
         response.headers.update(HEADERS)
         return response

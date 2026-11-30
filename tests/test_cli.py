@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from factories import CANARIES, FakeTxn, amex_csv
+from factories import CANARIES, FakeTxn, amex_csv, pdf_file
 
 import budget.cli
 import budget.pipeline
@@ -55,6 +55,27 @@ def test_import_success_output_exact(
     )
     assert any(ln.startswith("  row ") and "[removed: " in ln for ln in lines)
     assert lines[-1] == "You can now delete the original statement file(s)."
+    assert CANARIES["card"] not in out
+
+
+def test_import_pdf_prints_only_scrubbed_rows(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "s.pdf"
+    p.write_bytes(
+        pdf_file(
+            [
+                [
+                    f"Account {CANARIES['card']}",
+                    f"Jan 5, 2026 SHOP {CANARIES['card']} 4.50",
+                ]
+            ]
+        )
+    )
+    assert run(conf, "import", str(p)) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].startswith("pdf: 1 added")
+    assert "SHOP [CARD]" in out
     assert CANARIES["card"] not in out
 
 
@@ -466,3 +487,27 @@ def test_subcommands_have_help(capsys: pytest.CaptureFixture[str]) -> None:
     ]:
         assert f"{cmd}" in out
         assert text in out
+
+
+def test_recategorize_reports_count(
+    conf: Path, stmt: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _seed(conf, stmt)
+    root = conf.parent
+    with closing(connect(root / "data/budget.db")) as conn:
+        conn.execute("UPDATE txns SET category='Uncategorized'")
+        conn.commit()
+    capsys.readouterr()
+    assert run(conf, "recategorize") == 0
+    assert capsys.readouterr().out == "3 recategorized, 3 still uncategorized\n"
+
+
+def test_pdfcheck_prints_counts_only(
+    conf: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "s.pdf"
+    p.write_bytes(pdf_file([["Jan 5 Jan 6 COFFEE SHOP 4.50", "Jan 1, 2026"]]))
+    assert run(conf, "pdfcheck", str(p)) == 0
+    out = capsys.readouterr().out
+    assert "rows parsed: 1" in out
+    assert "COFFEE" not in out

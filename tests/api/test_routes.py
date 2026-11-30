@@ -169,6 +169,22 @@ def test_unexpected_error_is_opaque_500(
     assert "SECRET" not in r.text
 
 
+def test_500_logs_type_and_location_only(
+    client: TestClient,
+    seeded_cfg: Config,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*a: object) -> None:
+        raise RuntimeError("SECRET DETAIL")
+
+    monkeypatch.setattr(views, "months", boom)
+    client.get("/api/months")
+    err = capsys.readouterr().err
+    assert err.startswith("internal error: RuntimeError at test_routes.py:")
+    assert "SECRET" not in err
+
+
 @pytest.fixture
 def static(tmp_path: Path) -> Path:
     d = tmp_path / "dist"

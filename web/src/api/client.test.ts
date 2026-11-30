@@ -14,6 +14,7 @@ import {
   getReview,
   getSubscriptions,
   getTrends,
+  postImport,
   postReview,
 } from "./client";
 
@@ -148,5 +149,44 @@ describe("client", () => {
   it("postReview 422 throws ApiError", async () => {
     server.use(http.post("*/api/review", () => new HttpResponse("detail", { status: 422 })));
     await expect(postReview("A", "Uncategorized")).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("postImport", () => {
+  const file = () => new File(["x"], "s.pdf");
+  const body = {
+    source: "pdf", parsed: 1, added: 1, duplicates: 0, pending_skipped: 0,
+    overlap: false, uncategorized: 0, removed: {},
+  }; // prettier-ignore
+
+  it("sends the raw file as octet-stream", async () => {
+    server.use(
+      http.post("*/api/import", ({ request }) => {
+        expect(request.headers.get("content-type")).toBe("application/octet-stream");
+        return HttpResponse.json(body);
+      }),
+    );
+    expect(await postImport(file())).toEqual(body);
+  });
+
+  it("carries the server's text on 422 and 413", async () => {
+    server.use(http.post("*/api/import", () => HttpResponse.json({ detail: "bad row 3" }, { status: 422 })));
+    await expect(postImport(file())).rejects.toMatchObject({ status: 422, detail: "bad row 3" });
+    server.use(http.post("*/api/import", () => HttpResponse.json({ detail: "file too large" }, { status: 413 })));
+    await expect(postImport(file())).rejects.toMatchObject({ status: 413, detail: "file too large" });
+  });
+
+  it("has no detail when the 422 body is not text", async () => {
+    server.use(http.post("*/api/import", () => new HttpResponse("nope", { status: 422 })));
+    await expect(postImport(file())).rejects.toMatchObject({ status: 422, detail: undefined });
+    server.use(http.post("*/api/import", () => HttpResponse.json({ detail: [1] }, { status: 422 })));
+    await expect(postImport(file())).rejects.toMatchObject({ detail: undefined });
+  });
+
+  it("rejects a malformed success body and other statuses without detail", async () => {
+    server.use(http.post("*/api/import", () => HttpResponse.json({ ...body, added: "1" })));
+    await expect(postImport(file())).rejects.toMatchObject({ status: 0 });
+    server.use(http.post("*/api/import", () => new HttpResponse("secret", { status: 500 })));
+    await expect(postImport(file())).rejects.toMatchObject({ status: 500, detail: undefined });
   });
 });

@@ -1,21 +1,22 @@
-import { Canvas } from "@react-three/fiber";
 import { MotionConfig } from "motion/react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { getMerchants, getMonths, getOverview, getReview, getSubscriptions, getTrends } from "./api/client";
 import type { MerchantRow, Overview as OverviewData, ReviewItem, Subscription, Trends as TrendsData } from "./api/types";
-import { DataTable } from "./components/DataTable";
+import { CategoryBreakdown } from "./components/CategoryBreakdown";
+import { ImportPanel } from "./components/ImportPanel";
+import { Icon } from "./components/Icon";
 import { Insights } from "./components/Insights";
 import { Merchants } from "./components/Merchants";
 import { MonthScrubber } from "./components/MonthScrubber";
 import { Overview } from "./components/Overview";
 import { Panel } from "./components/Panel";
 import { ReviewQueue } from "./components/ReviewQueue";
+import { Sidebar } from "./components/Sidebar";
 import { Subscriptions } from "./components/Subscriptions";
 import { Trends } from "./components/Trends";
-import { elevation, motion, radius, scene, space, themes, type, type Category, type ThemeName } from "./design/tokens";
-import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
-import { layoutRings, layoutTowers } from "./scene/layout";
-import { SpendingCity } from "./scene/SpendingCity";
+import { elevation, motion, radius, space, themes, type, type Category, type ThemeName } from "./design/tokens";
+import { monthLabel } from "./lib/format";
+import { prefersDark, prefersReducedMotion } from "./lib/env";
 import "./App.css";
 
 // Drops results that land after the effect was cleaned up (unmount or a newer month).
@@ -40,7 +41,6 @@ const PanelNotice = ({ title, text }: { title: string; text: string }) => (
 );
 
 export default function App() {
-  const [webgl] = useState(hasWebGL);
   const [reduced] = useState(prefersReducedMotion);
   const [theme] = useState<ThemeName>(() => (prefersDark() ? "dark" : "light"));
   const [months, setMonths] = useState<string[]>();
@@ -54,12 +54,10 @@ export default function App() {
   const [merchants, setMerchants] = useState<{ key: string; rows: MerchantRow[] } | "error">();
   // Bumped after a review is applied: refetches everything a recategorisation changes (incl. subscriptions).
   const [version, setVersion] = useState(0);
+  // Bumped after an import: the month list itself changes, so it is refetched too.
+  const [imports, setImports] = useState(0);
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  // Pointer hover and table keyboard focus are separate, so a pointer leaving a tower never clears the tower lit by keyboard focus.
-  const [, setHoveredCategory] = useState<Category | null>(null);
-  const [focusedCategory, setFocusedCategory] = useState<Category | null>(null);
-  const [resetKey, setResetKey] = useState(0);
   const fail = () => {
     setFailed(true);
   };
@@ -69,12 +67,13 @@ export default function App() {
     getMonths().then(
       t.guard((m: string[]) => {
         setMonths(m);
-        setMonth(m[0] ?? "");
+        // An import refetches the list: keep the month being viewed instead of jumping to the newest.
+        setMonth((cur) => (m.includes(cur) ? cur : (m[0] ?? "")));
       }),
       t.guard(fail),
     );
     return t.stop;
-  }, []);
+  }, [imports]);
 
   useEffect(() => {
     const t = track();
@@ -128,11 +127,20 @@ export default function App() {
     return t.stop;
   }, [month, version]);
 
-  const towers = useMemo(
-    () => (overview ? layoutTowers(overview.by_category, theme) : []),
-    [overview, theme],
+
+  const hasData = !failed && months !== undefined && months.length > 0 && overview !== null;
+  const reviewCount = Array.isArray(review) ? review.length : 0;
+
+  const importCell = (
+    <div key="import" id="import" className={hasData ? "cell c-4" : "cell c-12"}>
+      <ImportPanel
+        onImported={() => {
+          setImports((n) => n + 1);
+          setVersion((v) => v + 1);
+        }}
+      />
+    </div>
   );
-  const rings = useMemo(() => layoutRings(Array.isArray(subs) ? subs : [], towers), [subs, towers]);
 
   const t = themes[theme];
   const vars = {
@@ -143,10 +151,12 @@ export default function App() {
     "--text": t.text,
     "--muted": t.textMuted,
     "--focus": t.focus,
+    "--sidebar": t.sidebar,
+    "--accent": t.accent,
+    "--accent-ink": t.accentInk,
     "--over": t.over,
     "--under": t.under,
     "--sans": type.sans,
-    "--mono": type.mono,
     "--xs": `${String(type.sizePx.xs)}px`,
     "--sm": `${String(type.sizePx.sm)}px`,
     "--md": `${String(type.sizePx.md)}px`,
@@ -165,6 +175,8 @@ export default function App() {
     "--s3": `${String(space[3])}px`,
     "--s4": `${String(space[4])}px`,
     "--s5": `${String(space[5])}px`,
+    "--s6": `${String(space[6])}px`,
+    "--s7": `${String(space[7])}px`,
     "--r-sm": `${String(radius.sm)}px`,
     "--r-md": `${String(radius.md)}px`,
     "--r-lg": `${String(radius.lg)}px`,
@@ -174,93 +186,90 @@ export default function App() {
     colorScheme: theme,
   } as CSSProperties;
 
-  let body;
-  if (failed) body = <p className="notice">Couldn&apos;t load data.</p>;
-  else if (months?.length === 0 || overview === null)
-    body = <p className="notice">No transactions yet. Run: budget import FILE</p>;
-  else if (months && overview)
-    body = (
-      <>
-        <Overview data={overview} />
-        {webgl && (
-          <section className="city" aria-label="Spending city (3D view; the table below has the same data)">
-            <Canvas shadows="soft" camera={{ fov: scene.fovDeg }} aria-hidden="true">
-              <SpendingCity
-                towers={towers}
-                rings={rings}
-                reducedMotion={reduced}
-                onSelect={setSelectedCategory}
-                onHover={setHoveredCategory}
-                theme={theme}
-                selected={selectedCategory}
-                focused={focusedCategory}
-                resetKey={resetKey}
-              />
-            </Canvas>
-            <button
-              type="button"
-              className="reset"
-              onClick={() => {
-                setResetKey((k) => k + 1);
-              }}
-            >
-              Reset view
-            </button>
-          </section>
-        )}
+  const cells: ReactNode[] = [];
+  let notice: ReactNode = null;
+  let timeline: ReactNode = null;
+  if (failed) notice = <p className="notice">Couldn&apos;t load data.</p>;
+  else if (!months) notice = <p className="notice">Loading…</p>;
+  else if (months.length === 0 || overview === null) {
+    notice = <p className="notice">No transactions yet. Import a statement below.</p>;
+    cells.push(importCell);
+  } else if (overview === undefined) {
+    // Keep the import cell mounted so its results survive the first import's refetch.
+    notice = <p className="notice">Loading…</p>;
+    cells.push(importCell);
+  } else {
+    timeline = (
+      <div className="timeline">
         <MonthScrubber months={months} value={month} onChange={setMonth} />
-        <DataTable
-          rows={overview.by_category}
-          caption={`Spending by category, ${overview.month}`}
-          onSelect={setSelectedCategory}
-          onFocusRow={setFocusedCategory}
-          theme={theme}
-          visuallyHidden={webgl}
-          selected={selectedCategory}
-        />
-        <div className="panels">
-          <Insights items={overview.insights} swapKey={overview.month} />
-          {merchants === "error" ? (
-            <PanelNotice title="Merchants" text="Couldn't load merchants." />
-          ) : merchants?.key === merchantsKey ? (
-            <Merchants
-              rows={merchants.rows}
-              month={month}
-              category={selectedCategory}
-              onShowAll={() => {
-                setSelectedCategory(null);
-              }}
-            />
-          ) : (
-            <PanelNotice title="Merchants" text="Loading merchants…" />
-          )}
-          {review === "error" ? (
-            <PanelNotice title="Review" text="Couldn't load the review queue." />
-          ) : (
-            review && (
-              <ReviewQueue
-                items={review}
-                onApplied={() => {
-                  setVersion((v) => v + 1);
-                }}
-              />
-            )
-          )}
+      </div>
+    );
+    cells.push(
+      <div key="hero" id="overview" className="cell c-8">
+        <Overview data={overview} theme={theme} />
+      </div>,
+      importCell,
+      <div key="spending" id="spending" className="cell c-7">
+        <Panel title="Spending by category" swapKey={overview.month}>
+          <p className="panel-sub">The tick on each bar is your 3-month average.</p>
+          <CategoryBreakdown
+            rows={overview.by_category}
+            caption={`Spending by category, ${monthLabel(overview.month)}`}
+            onSelect={setSelectedCategory}
+            theme={theme}
+            selected={selectedCategory}
+          />
+        </Panel>
+      </div>,
+      <div key="trends" id="trends" className="cell c-12">
+        {trends === "error" ? (
+          <PanelNotice title="Trends" text="Couldn't load trends." />
+        ) : (
+          trends && <Trends data={trends} theme={theme} />
+        )}
+      </div>,
+      <div key="merchants" className="cell c-7">
+        {merchants === "error" ? (
+          <PanelNotice title="Merchants" text="Couldn't load merchants." />
+        ) : merchants?.key === merchantsKey ? (
+          <Merchants
+            rows={merchants.rows}
+            month={month}
+            category={selectedCategory}
+            onShowAll={() => {
+              setSelectedCategory(null);
+            }}
+          />
+        ) : (
+          <PanelNotice title="Merchants" text="Loading merchants…" />
+        )}
+      </div>,
+      <div key="side" className="cell c-5 stack">
+        <Insights items={overview.insights} swapKey={overview.month} />
+        <div id="recurring">
           {subs === "error" ? (
             <PanelNotice title="Subscriptions" text="Couldn't load subscriptions." />
           ) : (
             subs && <Subscriptions rows={subs} />
           )}
-          {trends === "error" ? (
-            <PanelNotice title="Trends" text="Couldn't load trends." />
-          ) : (
-            trends && <Trends data={trends} theme={theme} />
-          )}
         </div>
-      </>
+      </div>,
+      <div key="review" id="review" className="cell c-12">
+        {review === "error" ? (
+          <PanelNotice title="Review" text="Couldn't load the review queue." />
+        ) : (
+          review && (
+            <ReviewQueue
+              items={review}
+              onApplied={() => {
+                setVersion((v) => v + 1);
+              }}
+            />
+          )
+        )}
+      </div>,
     );
-
-  else body = <p className="notice">Loading…</p>;
+  }
 
   return (
     <MotionConfig
@@ -271,10 +280,43 @@ export default function App() {
         ease: motion.panelEasing,
       }}
     >
-      <main className="app" style={vars}>
-        <h1>Budget</h1>
-        {body}
-      </main>
+      <div className="shell" style={vars}>
+        <Sidebar hasData={hasData} reviewCount={reviewCount} />
+        <main className="main">
+          <header className="topbar">
+            <div>
+              <h1>{hasData ? monthLabel(month) : "Budget"}</h1>
+              <p className="sub">{hasData ? "Spending overview" : "Private, local spending tracker"}</p>
+            </div>
+            {hasData && (
+              <div className="actions">
+                <label className="select">
+                  <span className="visually-hidden">Select month</span>
+                  <select
+                    value={month}
+                    onChange={(e) => {
+                      setMonth(e.target.value);
+                    }}
+                  >
+                    {months.map((m) => (
+                      <option key={m} value={m}>
+                        {monthLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <a className="btn btn-primary" href="#import">
+                  <Icon name="import" size={16} />
+                  Import statements
+                </a>
+              </div>
+            )}
+          </header>
+          {timeline}
+          {notice}
+          <div className="grid">{cells}</div>
+        </main>
+      </div>
     </MotionConfig>
   );
 }

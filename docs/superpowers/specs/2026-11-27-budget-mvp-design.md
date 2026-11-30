@@ -13,9 +13,9 @@ A local-only personal expense tracker. Import credit card statements (Amex Canad
 - No AI / LLM API calls. No network calls of any kind from the app.
 - No bank login, scraping, Plaid, or open-banking integration.
 - No multi-user, auth, cloud hosting, or mobile app (Phase 3+; see §10).
-- No PDF or OCR parsing (Phase 2).
+- No OCR (image-only PDFs). Text PDFs are supported (see §4).
 - No budgets/alerts (Phase 2).
-- No upload widget in the dashboard. Import is CLI-only.
+- Dashboard upload: a single `POST /api/import` raw-body endpoint, in-memory only (P4).
 
 ## 3. Privacy requirements (highest priority)
 
@@ -47,6 +47,7 @@ A local-only personal expense tracker. Import credit card statements (Amex Canad
 - Amex Canada CSV export.
 - Rogers Bank CSV export.
 - OFX/QFX files from any issuer, with Rogers and Amex recognized from the `<ORG>` tag.
+- Text PDF statements (source `pdf`): only `date [date] description amount` lines are kept; best-effort per bank layout.
 
 Each CSV bank is a TOML profile, so adding a bank means adding a data file, not code.
 

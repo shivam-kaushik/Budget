@@ -57,6 +57,16 @@ export interface ReviewItem {
   merchant: string;
   count: number;
 }
+export interface ImportResult {
+  source: string;
+  parsed: number;
+  added: number;
+  duplicates: number;
+  pending_skipped: number;
+  overlap: boolean;
+  uncategorized: number;
+  removed: Record<string, number>;
+}
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -106,3 +116,14 @@ export const isMerchantRows = arrayOf(isMerchantRow);
 export const isSubscriptions = arrayOf(isSubscription);
 export const isReviewItems = arrayOf(isReviewItem);
 export const isUpdated = (v: unknown): v is { updated: number } => isRec(v) && isInt(v.updated);
+export const isImportResult = (v: unknown): v is ImportResult =>
+  isRec(v) &&
+  isStr(v.source) &&
+  isInt(v.parsed) &&
+  isInt(v.added) &&
+  isInt(v.duplicates) &&
+  isInt(v.pending_skipped) &&
+  typeof v.overlap === "boolean" &&
+  isInt(v.uncategorized) &&
+  isRec(v.removed) &&
+  Object.values(v.removed).every(isInt);

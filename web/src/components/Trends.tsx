@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { Category, Trends as TrendsData } from "../api/types";
 import type { ThemeName } from "../design/tokens";
 import { fmtCents } from "../lib/money";
-import { palette } from "../scene/palette";
+import { palette } from "../design/palette";
 import { Panel } from "./Panel";
 
 export interface Segment {
@@ -21,8 +21,8 @@ export interface Bar {
   segments: Segment[];
 }
 
-const W = 720;
-const H = 200;
+const W = 480;
+const H = 220;
 const LABEL_BAND = 24;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "2026-07" -> "Jul 26"; the scrubber and the table keep the full month.
@@ -49,23 +49,58 @@ export function stackBars(data: TrendsData, width: number, height: number): Bar[
   });
 }
 
+export const RANGES = [
+  { id: "1m", label: "Last month" },
+  { id: "6m", label: "6 months" },
+  { id: "12m", label: "12 months" },
+  { id: "ytd", label: "Year to date" },
+  { id: "all", label: "All time" },
+] as const;
+export type Range = (typeof RANGES)[number]["id"];
+const BACK: Record<"1m" | "6m" | "12m", number> = { "1m": 1, "6m": 6, "12m": 12 };
+
+/** Index of the first month in range. `months` is ascending; ranges end at the newest month. */
+export function rangeStart(months: string[], range: Range): number {
+  if (range === "all") return 0;
+  if (range === "ytd") {
+    const year = (months[months.length - 1] as string).slice(0, 4);
+    return months.findIndex((m) => m.startsWith(year));
+  }
+  return Math.max(0, months.length - BACK[range]);
+}
+
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
-export function Trends({ data, theme }: { data: TrendsData; theme: ThemeName }) {
+export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeName }) {
   const [open, setOpen] = useState(false);
+  const [range, setRange] = useState<Range>("all");
+  // Empty means every category; otherwise only the picked ones.
+  const [picked, setPicked] = useState<Category[]>([]);
   const id = useId();
-  if (data.months.length === 0)
+  if (all.months.length === 0)
     return (
       <Panel title="Trends" wide>
         <p className="notice">No monthly history yet.</p>
       </Panel>
     );
+  const start = rangeStart(all.months, range);
+  const data: TrendsData = {
+    months: all.months.slice(start),
+    series: all.series
+      .filter((s) => picked.length === 0 || picked.includes(s.category))
+      .map((s) => ({ category: s.category, values_cents: s.values_cents.slice(start) })),
+  };
+  const toggle = (c: Category) => {
+    setPicked(picked.length === 0 ? [c] : picked.includes(c) ? picked.filter((p) => p !== c) : [...picked, c]);
+  };
   const bars = stackBars(data, W, H);
   const raw = data.months.map((month, i) => ({
     month,
     total: data.series.reduce((a, s) => a + at(s, i), 0),
   }));
   const top = raw.reduce((a, b) => (b.total > a.total ? b : a));
+  const sum = raw.reduce((a, r) => a + r.total, 0);
+  const every = Math.ceil(data.months.length / 12);
   const title = "Monthly spending by category";
   const desc =
     `Stacked bars for ${plural(data.months.length, "month", "months")}, ` +
@@ -74,6 +109,43 @@ export function Trends({ data, theme }: { data: TrendsData; theme: ThemeName }) 
     `Highest month: ${top.month}, ${fmtCents(top.total)}.`;
   return (
     <Panel title="Trends" wide>
+      <div className="filters">
+        <div className="chips" role="radiogroup" aria-label="Time range">
+          {RANGES.map((r) => (
+            <label key={r.id} className="chip">
+              <input
+                type="radio"
+                name={`${id}-range`}
+                checked={range === r.id}
+                onChange={() => {
+                  setRange(r.id);
+                }}
+              />
+              <span>{r.label}</span>
+            </label>
+          ))}
+        </div>
+        <div className="chips" role="group" aria-label="Categories">
+          <button type="button" className="btn" disabled={picked.length === 0} onClick={() => { setPicked([]); }}>
+            All categories
+          </button>
+          {all.series.map((s) => (
+            <label key={s.category} className="chip">
+              <input
+                type="checkbox"
+                checked={picked.length === 0 || picked.includes(s.category)}
+                onChange={() => {
+                  toggle(s.category);
+                }}
+              />
+              <span>{s.category}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <p className="panel-sub">
+        {`${fmtCents(sum)} total · ${fmtCents(Math.round(sum / data.months.length))}/month`}
+      </p>
       <ul className="legend" aria-label="Legend">
         {data.series.map((s) => (
           <li key={s.category}>
@@ -92,7 +164,7 @@ export function Trends({ data, theme }: { data: TrendsData; theme: ThemeName }) 
         <title id={`${id}-t`}>{title}</title>
         <desc id={`${id}-d`}>{desc}</desc>
         <line className="baseline" x1={0} x2={W} y1={H} y2={H} />
-        {bars.map((b) => (
+        {bars.map((b, i) => (
           <g key={b.month}>
             {b.segments
               .filter((s) => s.height > 0)
@@ -108,9 +180,11 @@ export function Trends({ data, theme }: { data: TrendsData; theme: ThemeName }) 
                   <title>{`${s.category}, ${b.month}: ${fmtCents(s.cents)}`}</title>
                 </rect>
               ))}
-            <text className="axis-label" x={b.x + b.width / 2} y={H + 16} textAnchor="middle">
-              {shortMonth(b.month)}
-            </text>
+            {i % every === 0 && (
+              <text className="axis-label" x={b.x + b.width / 2} y={H + 16} textAnchor="middle">
+                {shortMonth(b.month)}
+              </text>
+            )}
           </g>
         ))}
       </svg>

@@ -4,7 +4,7 @@ import fc from "fast-check";
 import trends from "../api/__fixtures__/trends.json";
 import { CATEGORIES } from "../design/tokens";
 import type { Trends as TrendsData } from "../api/types";
-import { stackBars, Trends } from "./Trends";
+import { rangeStart, stackBars, Trends } from "./Trends";
 
 const data = trends as TrendsData;
 
@@ -81,8 +81,9 @@ describe("Trends", () => {
   it("toggles a data table with the same numbers from the keyboard", async () => {
     render(<Trends data={data} theme="dark" />);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    await userEvent.tab();
     const toggle = screen.getByRole("button", { name: "Show data table" });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await userEvent.keyboard("{Enter}");
@@ -134,5 +135,80 @@ describe("Trends", () => {
     render(<Trends data={{ months: [], series: [] }} theme="light" />);
     expect(screen.getByText("No monthly history yet.")).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+});
+
+describe("rangeStart", () => {
+  const ms = ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03"];
+  it.each([
+    ["1m", 4],
+    ["6m", 0],
+    ["12m", 0],
+    ["ytd", 2],
+    ["all", 0],
+  ] as const)("%s starts at index %i", (range, i) => {
+    expect(rangeStart(ms, range)).toBe(i);
+  });
+  it("counts back from the newest month", () => {
+    const long = Array.from({ length: 14 }, (_, i) => `2025-${String(i + 1).padStart(2, "0")}`.replace("2025-13", "2026-01").replace("2025-14", "2026-02"));
+    expect(rangeStart(long, "6m")).toBe(8);
+    expect(rangeStart(long, "12m")).toBe(2);
+  });
+});
+
+describe("Trends filters", () => {
+  const cat = (name: string) => screen.getByRole("checkbox", { name });
+  it("defaults to all time and every category", () => {
+    render(<Trends data={data} theme="light" />);
+    expect(screen.getByRole("radio", { name: "All time" })).toBeChecked();
+    for (const c of ["Dining", "Groceries", "Subscriptions", "Uncategorized"]) expect(cat(c)).toBeChecked();
+  });
+
+  it("narrows to the last month and shows its total", async () => {
+    render(<Trends data={data} theme="light" />);
+    await userEvent.click(screen.getByRole("radio", { name: "Last month" }));
+    expect(screen.getByRole("img")).toHaveAccessibleDescription(
+      "Stacked bars for 1 month, 2026-08 to 2026-08, 4 categories. Highest month: 2026-08, $297.99.",
+    );
+    expect(screen.getByText("$297.99 total · $297.99/month")).toBeInTheDocument();
+  });
+
+  it("shows year to date across a year boundary", async () => {
+    const multi: TrendsData = {
+      months: ["2025-12", "2026-01", "2026-02"],
+      series: [{ category: "Dining", values_cents: [100, 200, 400] }],
+    };
+    render(<Trends data={multi} theme="light" />);
+    await userEvent.click(screen.getByRole("radio", { name: "Year to date" }));
+    expect(screen.getByText("$6.00 total · $3.00/month")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "12 months" }));
+    expect(screen.getByText("$7.00 total · $2.33/month")).toBeInTheDocument();
+  });
+
+  it("picks one, several, then all categories", async () => {
+    render(<Trends data={data} theme="light" />);
+    const legend = () =>
+      within(screen.getByRole("list", { name: "Legend" })).getAllByRole("listitem").map((li) => li.textContent);
+    const all = screen.getByRole("button", { name: "All categories" });
+    expect(all).toBeDisabled();
+    await userEvent.click(cat("Dining"));
+    expect(legend()).toEqual(["Dining"]);
+    expect(cat("Groceries")).not.toBeChecked();
+    expect(screen.getByRole("img")).toHaveAccessibleDescription(/1 category\./);
+    await userEvent.click(cat("Groceries"));
+    expect(legend()).toEqual(["Dining", "Groceries"]);
+    await userEvent.click(cat("Dining"));
+    await userEvent.click(cat("Groceries"));
+    expect(legend()).toHaveLength(4);
+    await userEvent.click(cat("Dining"));
+    expect(all).toBeEnabled();
+    await userEvent.click(all);
+    expect(legend()).toHaveLength(4);
+  });
+
+  it("thins month labels when there are many months", () => {
+    const months = Array.from({ length: 24 }, (_, i) => `${i < 12 ? "2024" : "2025"}-${String((i % 12) + 1).padStart(2, "0")}`);
+    render(<Trends data={{ months, series: [{ category: "Dining", values_cents: months.map(() => 100) }] }} theme="light" />);
+    expect(screen.getByRole("img").querySelectorAll("text")).toHaveLength(12);
   });
 });

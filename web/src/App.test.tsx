@@ -1,5 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
-import type { ComponentProps, ReactElement } from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -10,23 +9,11 @@ import review from "./api/__fixtures__/review.json";
 import subscriptions from "./api/__fixtures__/subscriptions.json";
 import trends from "./api/__fixtures__/trends.json";
 import App from "./App";
-import type { SpendingCity } from "./scene/SpendingCity";
-import { hasWebGL, prefersDark, prefersReducedMotion } from "./lib/env";
+import { prefersDark, prefersReducedMotion } from "./lib/env";
 
 vi.mock("./lib/env", () => ({
-  hasWebGL: vi.fn(() => false),
   prefersReducedMotion: vi.fn(() => false),
   prefersDark: vi.fn(() => false),
-}));
-// jsdom has no WebGL: stand the Canvas in with a div; SpendingCity is tested with the test renderer.
-// The stand-in never renders its children, but records the SpendingCity props it was given.
-let city: ComponentProps<typeof SpendingCity> | undefined;
-vi.mock("@react-three/fiber", async (orig) => ({
-  ...(await orig<typeof import("@react-three/fiber")>()),
-  Canvas: ({ children }: { children: ReactElement<ComponentProps<typeof SpendingCity>> }) => {
-    city = children.props;
-    return <div data-testid="canvas" />;
-  },
 }));
 
 const server = setupServer();
@@ -81,7 +68,6 @@ beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
 });
 beforeEach(() => {
-  vi.mocked(hasWebGL).mockReturnValue(false);
   vi.mocked(prefersDark).mockReturnValue(false);
   vi.mocked(prefersReducedMotion).mockReturnValue(false);
   ok();
@@ -94,39 +80,34 @@ afterAll(() => {
 });
 
 describe("App", () => {
-  it('renders main landmark with heading "Budget"', async () => {
+  it('renders the sidebar, a main landmark and the "Budget" heading while loading', () => {
     render(<App />);
     const main = screen.getByRole("main");
     expect(within(main).getByText("Loading…")).toBeInTheDocument();
     expect(within(main).getByRole("heading", { level: 1, name: "Budget" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Sections" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
+  });
+
+  it("titles the page with the month and links every section", async () => {
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "August 2026" })).toBeInTheDocument();
     expect(await screen.findByText("$297.99")).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
+    expect(nav.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual([
+      "#overview", "#spending", "#trends", "#recurring", "#review", "#import",
+    ]); // prettier-ignore
+    expect(await nav.findByLabelText(/to review/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import statements" })).toHaveAttribute("href", "#import");
   });
 
-  it("renders 2D fallback when WebGL unavailable", async () => {
-    render(<App />);
-    const table = await screen.findByRole("table", { name: "Spending by category, 2026-08" });
-    expect(table).not.toHaveClass("visually-hidden");
-    expect(screen.queryByTestId("canvas")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reset view" })).not.toBeInTheDocument();
-  });
-
-  it("with WebGL, shows the canvas, the scrubber and a hidden-but-accessible table", async () => {
-    vi.mocked(hasWebGL).mockReturnValue(true);
+  it("follows the system dark and reduced-motion preferences", async () => {
     vi.mocked(prefersDark).mockReturnValue(true);
-    render(<App />);
-    expect(await screen.findByTestId("canvas")).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: "Month" })).toHaveAttribute("aria-valuetext", "2026-08");
-    expect(await screen.findByRole("table", { name: "Spending by category, 2026-08" })).toHaveClass(
-      "visually-hidden",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Reset view" }));
-  });
-
-  it("still works with reduced motion", async () => {
     vi.mocked(prefersReducedMotion).mockReturnValue(true);
-    render(<App />);
+    const { container } = render(<App />);
     await userEvent.click(await screen.findByText("2026-06"));
     expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2026-06");
+    expect(container.querySelector<HTMLElement>(".shell")?.style.colorScheme).toBe("dark");
   });
 
   it("selects the newest month and refetches the overview when it changes", async () => {
@@ -134,6 +115,22 @@ describe("App", () => {
     await screen.findByText("$297.99");
     expect(overviewMonths).toEqual(["2026-08"]);
     await userEvent.click(screen.getByText("2026-07"));
+    expect(await screen.findByText("$1.00")).toBeInTheDocument();
+    expect(overviewMonths).toEqual(["2026-08", "2026-07"]);
+  });
+
+  it("has a month dropdown that switches the overview", async () => {
+    render(<App />);
+    await screen.findByText("$297.99");
+    const select = screen.getByRole("combobox", { name: "Select month" });
+    expect(select).toHaveValue("2026-08");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "August 2026",
+      "July 2026",
+      "June 2026",
+      "May 2026",
+    ]);
+    await userEvent.selectOptions(select, "2026-07");
     expect(await screen.findByText("$1.00")).toBeInTheDocument();
     expect(overviewMonths).toEqual(["2026-08", "2026-07"]);
   });
@@ -170,27 +167,6 @@ describe("App", () => {
     );
   });
 
-  it("keeps the keyboard-focus highlight separate from pointer hover", async () => {
-    vi.mocked(hasWebGL).mockReturnValue(true);
-    render(<App />);
-    const row = await screen.findByRole("button", { name: "Show merchants for Dining" });
-    act(() => {
-      row.focus();
-    });
-    expect(city?.focused).toBe("Dining");
-    act(() => {
-      city?.onHover("Groceries");
-    });
-    act(() => {
-      city?.onHover(null);
-    });
-    expect(city?.focused).toBe("Dining");
-    act(() => {
-      city?.onSelect("Groceries");
-    });
-    expect(city?.selected).toBe("Groceries");
-  });
-
   it("stores the selected category from the table", async () => {
     render(<App />);
     const btn = await screen.findByRole("button", { name: "Show merchants for Dining" });
@@ -201,7 +177,7 @@ describe("App", () => {
   it("renders the overview, insight, trend, subscription and review panels", async () => {
     render(<App />);
     expect(await screen.findByText("Biggest driver: LOBLAWS (1 charges, $200.00).")).toBeInTheDocument();
-    expect(screen.getByTestId("vs-average")).toHaveTextContent("▲ up 135% vs average");
+    expect(screen.getByTestId("vs-average")).toHaveTextContent("up 135% vs average");
     expect(screen.getByRole("img", { name: "Monthly spending by category" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Recurring charges" })).toBeInTheDocument();
     expect(await screen.findByRole("combobox", { name: "Category for ZZQX THING" })).toBeInTheDocument();
@@ -287,14 +263,78 @@ describe("App", () => {
   it("shows the empty state when there are no months", async () => {
     server.use(http.get("*/api/months", () => HttpResponse.json([])));
     render(<App />);
-    expect(await screen.findByText("No transactions yet. Run: budget import FILE")).toBeInTheDocument();
+    expect(await screen.findByText("No transactions yet. Import a statement below.")).toBeInTheDocument();
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
+  it("offers the import panel from the empty state and shows the data after an import", async () => {
+    let imported = false;
+    server.use(
+      http.get("*/api/months", () => HttpResponse.json(imported ? months : [])),
+      http.post("*/api/import", () => {
+        imported = true;
+        return HttpResponse.json({
+          source: "pdf", parsed: 1, added: 1, duplicates: 0, pending_skipped: 0,
+          overlap: false, uncategorized: 0, removed: {},
+        }); // prettier-ignore
+      }),
+    );
+    render(<App />);
+    await screen.findByText("No transactions yet. Import a statement below.");
+    await userEvent.upload(
+      screen.getByLabelText("Choose statement files"),
+      new File(["%PDF-1.4"], "s.pdf"),
+    );
+    expect(await screen.findByRole("slider")).toBeInTheDocument();
+    expect(screen.getByText("1 added")).toBeInTheDocument();
+  });
+
+  it("refetches panels after an import when data already exists", async () => {
+    server.use(
+      http.post("*/api/import", () =>
+        HttpResponse.json({
+          source: "pdf", parsed: 1, added: 1, duplicates: 0, pending_skipped: 0,
+          overlap: false, uncategorized: 0, removed: {},
+        }), // prettier-ignore
+      ),
+    );
+    render(<App />);
+    await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" });
+    const before = calls.review;
+    await userEvent.upload(
+      screen.getByLabelText("Choose statement files"),
+      new File(["%PDF-1.4"], "s.pdf"),
+    );
+    await screen.findByText("1 added");
+    await waitFor(() => {
+      expect(calls.review).toBe(before + 1);
+    });
+  });
+
+  it("keeps the selected month after an import", async () => {
+    server.use(
+      http.post("*/api/import", () =>
+        HttpResponse.json({
+          source: "pdf", parsed: 1, added: 1, duplicates: 0, pending_skipped: 0,
+          overlap: false, uncategorized: 0, removed: {},
+        }), // prettier-ignore
+      ),
+    );
+    render(<App />);
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Select month" }), "2026-07");
+    await screen.findByRole("table", { name: "Merchants, all categories, 2026-07" });
+    await userEvent.upload(
+      screen.getByLabelText("Choose statement files"),
+      new File(["%PDF-1.4"], "s.pdf"),
+    );
+    await screen.findByText("1 added");
+    expect(screen.getByRole("combobox", { name: "Select month" })).toHaveValue("2026-07");
   });
 
   it("shows the empty state when the overview is 404", async () => {
     server.use(http.get("*/api/overview", () => new HttpResponse(null, { status: 404 })));
     render(<App />);
-    expect(await screen.findByText("No transactions yet. Run: budget import FILE")).toBeInTheDocument();
+    expect(await screen.findByText("No transactions yet. Import a statement below.")).toBeInTheDocument();
   });
 
   it("shows a plain error without technical details", async () => {

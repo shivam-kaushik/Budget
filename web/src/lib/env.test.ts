@@ -1,30 +1,8 @@
-import { hasWebGL, prefersDark, prefersReducedMotion } from "./env";
+import { prefersDark, prefersReducedMotion } from "./env";
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe("hasWebGL", () => {
-  it("is false when no context", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    expect(hasWebGL()).toBe(false);
-  });
-  it("is true with webgl2", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as never);
-    expect(hasWebGL()).toBe(true);
-  });
-  it("falls back to webgl", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((id: string) =>
-      id === "webgl" ? {} : null) as never);
-    expect(hasWebGL()).toBe(true);
-  });
-  it("is false when getContext throws", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => {
-      throw new Error("boom");
-    });
-    expect(hasWebGL()).toBe(false);
-  });
 });
 
 describe("prefersReducedMotion", () => {

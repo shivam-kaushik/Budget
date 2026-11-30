@@ -8,7 +8,6 @@
     "configFile": "vitest.config.ts"
   },
   "mutate": [
-    "src/scene/layout.ts",
     "src/lib/money.ts"
   ],
   "coverageAnalysis": "perTest",

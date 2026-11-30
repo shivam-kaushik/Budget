@@ -1,7 +1,5 @@
 import { defineConfig } from "@playwright/test";
 
-const NO_WEBGL = /no WebGL/;
-
 // The API serves the built app (web/dist) on loopback only, over a seeded synthetic DB.
 export default defineConfig({
   testDir: "e2e",
@@ -13,12 +11,5 @@ export default defineConfig({
     url: "http://127.0.0.1:8765/api/months",
     reuseExistingServer: false,
   },
-  projects: [
-    { name: "chromium", use: { browserName: "chromium" }, grepInvert: NO_WEBGL },
-    {
-      name: "no-webgl",
-      use: { browserName: "chromium", launchOptions: { args: ["--disable-webgl", "--disable-3d-apis"] } },
-      grep: NO_WEBGL,
-    },
-  ],
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
 });

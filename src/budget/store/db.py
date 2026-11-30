@@ -1,9 +1,10 @@
 import os
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
+from budget.categorize.rules import categorize
 from budget.models import Category, CleanTxn
 
 _SCHEMA = """
@@ -67,6 +68,23 @@ def set_category(conn: sqlite3.Connection, merchant: str, category: Category) ->
             "UPDATE txns SET category=? WHERE merchant=?",
             (str(category.value), merchant),
         ).rowcount
+
+
+def recategorize_uncategorized(
+    conn: sqlite3.Connection, user_rules: Mapping[str, Category]
+) -> int:
+    rows = conn.execute(
+        "SELECT id, description, merchant FROM txns WHERE category=?",
+        (str(Category.UNCATEGORIZED.value),),
+    ).fetchall()
+    updates = [
+        (str(cat.value), i)
+        for i, desc, m in rows
+        if (cat := categorize(desc, m, None, user_rules)) != Category.UNCATEGORIZED
+    ]
+    with conn:
+        conn.executemany("UPDATE txns SET category=? WHERE id=?", updates)
+    return len(updates)
 
 
 def uncategorized_merchants(conn: sqlite3.Connection) -> list[tuple[str, int]]:

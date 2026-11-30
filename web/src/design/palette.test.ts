@@ -1,4 +1,4 @@
-import { CATEGORIES, themes } from "../design/tokens";
+import { CATEGORIES, themes } from "./tokens";
 import { palette } from "./palette";
 
 const lum = (hex: string): number => {

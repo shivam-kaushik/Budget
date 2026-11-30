@@ -1,4 +1,4 @@
-import { CATEGORIES, themes, type Category } from "../design/tokens";
+import { CATEGORIES, themes, type Category } from "./tokens";
 
 export const palette = Object.fromEntries(
   CATEGORIES.map((c) => [

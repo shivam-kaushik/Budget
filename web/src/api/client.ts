@@ -1,5 +1,7 @@
 import {
+  isImportResult,
   isMerchantRows,
+  type ImportResult,
   isOverview,
   isReviewItems,
   isStringArray,
@@ -16,10 +18,13 @@ import {
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  // Only set by postImport: the server's 422 text names a row and a kind, never statement text.
+  readonly detail: string | undefined;
+  constructor(status: number, detail?: string) {
     super(`request failed (${String(status)})`); // never include the body (privacy)
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -63,4 +68,17 @@ export async function postReview(
     body: JSON.stringify({ merchant, category }),
   });
   return parse(res, isUpdated);
+}
+
+export async function postImport(file: File): Promise<ImportResult> {
+  const res = await fetch("/api/import", {
+    method: "POST",
+    headers: { ...ACCEPT, "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  if (res.status === 422 || res.status === 413) {
+    const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : undefined);
+  }
+  return parse(res, isImportResult);
 }

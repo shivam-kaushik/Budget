@@ -11,7 +11,7 @@ from budget.parsers.errors import ParseError, UnknownFormatError
 from budget.parsers.profiles import Profile, load_profiles, profile_from_toml
 
 TXNS = [FakeTxn(date(2026, 3, 1), "COFFEE", 450, None)]
-MSG = "unrecognized statement format; expected one of: amex_ca, rogers, ofx"
+MSG = "unrecognized statement format; expected one of: amex_ca, rogers, ofx, pdf"
 
 
 def test_detect_amex() -> None:

@@ -30,3 +30,11 @@ test.each(["light", "dark"] as const)(
     expect(ratio(t.textMuted, t.bg)).toBeGreaterThanOrEqual(4.5);
   },
 );
+
+test.each(["light", "dark"] as const)("%s: accent controls and delta colours are readable", (name) => {
+  const t = themes[name];
+  expect(ratio(t.accentInk, t.accent)).toBeGreaterThanOrEqual(4.5);
+  expect(ratio(t.over, t.surface)).toBeGreaterThanOrEqual(4.5);
+  expect(ratio(t.under, t.surface)).toBeGreaterThanOrEqual(4.5);
+  expect(ratio(t.textMuted, t.surface)).toBeGreaterThanOrEqual(4.5);
+});
