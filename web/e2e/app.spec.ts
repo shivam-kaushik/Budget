@@ -8,9 +8,27 @@ test.describe.configure({ mode: "serial" });
 async function ready(page: Page) {
   await page.goto("/");
   await expect(page.getByText("Spent in August 2026")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Review" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Monthly spending by category" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeVisible();
 }
+
+const openTab = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name }).click();
+
+test("each tab shows only its own panel", async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole("img", { name: "Monthly spending by category" })).toHaveCount(0);
+  await openTab(page, "Trends");
+  await expect(page.getByRole("img", { name: "Monthly spending by category" })).toBeVisible();
+  await expect(page.getByText("Spent in August 2026")).toHaveCount(0);
+  await openTab(page, "Transactions");
+  await expect(page.getByRole("table", { name: "Transactions, 2026-08" })).toBeVisible();
+  await openTab(page, "Recurring");
+  await expect(page.getByRole("table", { name: "Recurring charges" })).toBeVisible();
+  await openTab(page, "Review");
+  await expect(page.getByRole("region", { name: "Review" })).toBeVisible();
+  await openTab(page, "Import");
+  await expect(page.getByLabel("Choose statement files")).toBeAttached();
+});
 
 test("loads overview for latest month", async ({ page }) => {
   await ready(page);
@@ -47,6 +65,7 @@ test("clicking a category bar filters merchants", async ({ page }) => {
 
 test("several files can be chosen at once and each reports its own result", async ({ page }) => {
   await ready(page);
+  await openTab(page, "Import");
   await page.getByLabel("Choose statement files").setInputFiles([
     { name: "one.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a statement") },
     { name: "two.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") },
@@ -90,6 +109,7 @@ test("security headers present", async ({ page }) => {
 
 test("review apply moves merchant out of queue", async ({ page }) => {
   await ready(page);
+  await openTab(page, "Review");
   const queue = page.getByRole("region", { name: "Review" });
   await queue.getByRole("combobox", { name: "Category for ZZQX THING" }).selectOption("Shopping");
   await queue.getByRole("button", { name: "Apply category to ZZQX THING" }).click();
