@@ -51,6 +51,11 @@ class ReviewIn(BaseModel):
         return v
 
 
+class TxnCategoryIn(BaseModel):
+    id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    category: Category
+
+
 MAX_UPLOAD = 20 * 1024 * 1024
 
 router = APIRouter(prefix="/api")
@@ -83,6 +88,19 @@ async def merchants(
     df: Frame, month: Month, category: Category | None = None
 ) -> list[dict[str, Any]]:
     return views.merchants(df, month, category)
+
+
+@router.get("/transactions")
+async def transactions(conn: Conn, month: Month) -> list[dict[str, Any]]:
+    return views.transactions(conn, month)
+
+
+@router.post("/transactions/category")
+async def set_transaction_category(body: TxnCategoryIn, conn: Conn) -> dict[str, int]:
+    out = views.apply_txn_category(conn, body.id, body.category)
+    if out["updated"] == 0:
+        raise HTTPException(404, "no such transaction")
+    return out
 
 
 @router.get("/subscriptions")

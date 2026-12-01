@@ -6,6 +6,7 @@ import {
   isReviewItems,
   isStringArray,
   isSubscriptions,
+  isTransactions,
   isTrends,
   isUpdated,
   type Category,
@@ -13,6 +14,7 @@ import {
   type Overview,
   type ReviewItem,
   type Subscription,
+  type Transaction,
   type Trends,
 } from "./types";
 
@@ -56,6 +58,21 @@ export function getMerchants(month: string, category?: Category): Promise<Mercha
   const q = new URLSearchParams({ month });
   if (category !== undefined) q.set("category", category);
   return get(`/api/merchants?${q.toString()}`, isMerchantRows);
+}
+
+export const getTransactions = (month: string): Promise<Transaction[]> =>
+  get(`/api/transactions?${new URLSearchParams({ month }).toString()}`, isTransactions);
+
+export async function postTransactionCategory(
+  id: string,
+  category: Category,
+): Promise<{ updated: number }> {
+  const res = await fetch("/api/transactions/category", {
+    method: "POST",
+    headers: { ...ACCEPT, "Content-Type": "application/json" },
+    body: JSON.stringify({ id, category }),
+  });
+  return parse(res, isUpdated);
 }
 
 export async function postReview(

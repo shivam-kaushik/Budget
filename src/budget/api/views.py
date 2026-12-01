@@ -18,7 +18,12 @@ from budget.analytics import (
 from budget.categorize.rules import save_user_rule
 from budget.insights import build_insights
 from budget.models import Category
-from budget.store.db import set_category, uncategorized_merchants
+from budget.store.db import (
+    month_txns,
+    set_category,
+    set_txn_category,
+    uncategorized_merchants,
+)
 
 
 def months(df: pd.DataFrame) -> list[str]:
@@ -98,3 +103,16 @@ def apply_review(
     save_user_rule(rules_path, merchant, category)
     updated = set_category(conn, merchant, category)
     return {"updated": updated}
+
+
+def transactions(conn: sqlite3.Connection, month: str) -> list[dict[str, Any]]:
+    return [
+        {"id": i, "date": d, "description": desc, "amount_cents": a, "category": c}
+        for i, d, desc, a, c in month_txns(conn, month)
+    ]
+
+
+def apply_txn_category(
+    conn: sqlite3.Connection, txn_id: str, category: Category
+) -> dict[str, int]:
+    return {"updated": set_txn_category(conn, txn_id, category)}

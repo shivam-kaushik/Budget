@@ -70,6 +70,26 @@ def set_category(conn: sqlite3.Connection, merchant: str, category: Category) ->
         ).rowcount
 
 
+def month_txns(
+    conn: sqlite3.Connection, month: str
+) -> list[tuple[str, str, str, int, str]]:
+    """(id, date, description, amount_cents, category) for one YYYY-MM, newest first."""
+    rows = conn.execute(
+        "SELECT id, date, description, amount_cents, category FROM txns"
+        " WHERE substr(date, 1, 7)=? ORDER BY date DESC, id",
+        (month,),
+    )
+    return [(i, d, desc, a, c) for i, d, desc, a, c in rows]
+
+
+def set_txn_category(conn: sqlite3.Connection, txn_id: str, category: Category) -> int:
+    """One row only; set_category changes every row of a merchant."""
+    with conn:
+        return conn.execute(
+            "UPDATE txns SET category=? WHERE id=?", (str(category.value), txn_id)
+        ).rowcount
+
+
 def recategorize_uncategorized(
     conn: sqlite3.Connection, user_rules: Mapping[str, Category]
 ) -> int:

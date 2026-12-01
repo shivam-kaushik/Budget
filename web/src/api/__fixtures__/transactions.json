@@ -1,0 +1,44 @@
+[
+  {
+    "amount_cents": -50000,
+    "category": "Card payment",
+    "date": "2026-08-25",
+    "description": "PAYMENT THANK YOU",
+    "id": "seed13"
+  },
+  {
+    "amount_cents": 4000,
+    "category": "Groceries",
+    "date": "2026-08-15",
+    "description": "FARM BOY",
+    "id": "seed08"
+  },
+  {
+    "amount_cents": 3000,
+    "category": "Dining",
+    "date": "2026-08-12",
+    "description": "PIZZA PLACE",
+    "id": "seed10"
+  },
+  {
+    "amount_cents": 20000,
+    "category": "Groceries",
+    "date": "2026-08-10",
+    "description": "LOBLAWS",
+    "id": "seed07"
+  },
+  {
+    "amount_cents": 1200,
+    "category": "Uncategorized",
+    "date": "2026-08-05",
+    "description": "ZZQX THING",
+    "id": "seed12"
+  },
+  {
+    "amount_cents": 1599,
+    "category": "Subscriptions",
+    "date": "2026-08-03",
+    "description": "NETFLIX",
+    "id": "seed03"
+  }
+]

@@ -166,3 +166,27 @@ def test_recategorize_uncategorized_applies_rules(tmp_db_path: Path) -> None:
             "MINE X": Category.HEALTH,
             "NETFLIX": Category.DINING,
         }
+
+
+def test_month_txns_and_set_txn_category_touch_one_row(tmp_db_path: Path) -> None:
+    from budget.store.db import month_txns, set_txn_category
+
+    with closing(connect(tmp_db_path)) as conn:
+        txns = mk(
+            [
+                (date(2025, 1, 1), 1, "AAA"),
+                (date(2025, 1, 9), 2, "AAA"),
+                (date(2025, 2, 1), 3, "AAA"),
+            ]
+        )
+        insert_txns(conn, txns)
+        rows = month_txns(conn, "2025-01")
+        assert [r[1] for r in rows] == ["2025-01-09", "2025-01-01"]  # newest first
+        assert set_txn_category(conn, txns[0].id, Category.DINING) == 1
+        assert set_txn_category(conn, "nope", Category.DINING) == 0
+        cats = {t.date.day + 100 * t.date.month: t.category for t in fetch_txns(conn)}
+        assert cats == {
+            101: Category.DINING,
+            109: Category.UNCATEGORIZED,
+            201: Category.UNCATEGORIZED,
+        }

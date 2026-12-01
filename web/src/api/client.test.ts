@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import merchants from "./__fixtures__/merchants.json";
+import transactions from "./__fixtures__/transactions.json";
 import months from "./__fixtures__/months.json";
 import overview from "./__fixtures__/overview.json";
 import review from "./__fixtures__/review.json";
@@ -13,9 +14,11 @@ import {
   getOverview,
   getReview,
   getSubscriptions,
+  getTransactions,
   getTrends,
   postImport,
   postReview,
+  postTransactionCategory,
 } from "./client";
 
 const server = setupServer();
@@ -94,6 +97,31 @@ describe("client", () => {
       }),
     );
     await getMerchants("2026-08", "Car/Gas");
+  });
+
+  it("getTransactions sends the month", async () => {
+    server.use(
+      http.get("*/api/transactions", ({ request }) => {
+        expect(url(request).searchParams.get("month")).toBe("2026-08");
+        return HttpResponse.json(transactions);
+      }),
+    );
+    expect(await getTransactions("2026-08")).toEqual(transactions);
+  });
+
+  it("postTransactionCategory posts id and category as JSON", async () => {
+    server.use(
+      http.post("*/api/transactions/category", async ({ request }) => {
+        expect(await request.json()).toEqual({ id: "seed12", category: "Dining" });
+        return HttpResponse.json({ updated: 1 });
+      }),
+    );
+    expect(await postTransactionCategory("seed12", "Dining")).toEqual({ updated: 1 });
+  });
+
+  it("postTransactionCategory throws on 404", async () => {
+    server.use(http.post("*/api/transactions/category", () => new HttpResponse(null, { status: 404 })));
+    await expect(postTransactionCategory("x", "Dining")).rejects.toMatchObject({ status: 404 });
   });
 
   it("500 throws ApiError without the body", async () => {

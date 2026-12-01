@@ -47,6 +47,13 @@ export interface MerchantRow {
   count: number;
   total_cents: number;
 }
+export interface Transaction {
+  id: string;
+  date: string;
+  description: string;
+  amount_cents: number;
+  category: Category;
+}
 export interface Subscription {
   merchant: string;
   typical_cents: number;
@@ -94,6 +101,13 @@ const isTrendSeries = (v: unknown): v is TrendSeries =>
   isRec(v) && isCategory(v.category) && arrayOf(isInt)(v.values_cents);
 const isMerchantRow = (v: unknown): v is MerchantRow =>
   isRec(v) && isStr(v.merchant) && isInt(v.count) && isInt(v.total_cents);
+const isTransaction = (v: unknown): v is Transaction =>
+  isRec(v) &&
+  isStr(v.id) &&
+  isStr(v.date) &&
+  isStr(v.description) &&
+  isInt(v.amount_cents) &&
+  isCategory(v.category);
 const isSubscription = (v: unknown): v is Subscription =>
   isRec(v) &&
   isStr(v.merchant) &&
@@ -113,6 +127,7 @@ export const isOverview = (v: unknown): v is Overview =>
 export const isTrends = (v: unknown): v is Trends =>
   isRec(v) && isStringArray(v.months) && arrayOf(isTrendSeries)(v.series);
 export const isMerchantRows = arrayOf(isMerchantRow);
+export const isTransactions = arrayOf(isTransaction);
 export const isSubscriptions = arrayOf(isSubscription);
 export const isReviewItems = arrayOf(isReviewItem);
 export const isUpdated = (v: unknown): v is { updated: number } => isRec(v) && isInt(v.updated);

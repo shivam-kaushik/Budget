@@ -1,6 +1,7 @@
 import categories from "./__fixtures__/categories.json";
 import importResult from "./__fixtures__/import.json";
 import merchants from "./__fixtures__/merchants.json";
+import transactions from "./__fixtures__/transactions.json";
 import overview from "./__fixtures__/overview.json";
 import review from "./__fixtures__/review.json";
 import subscriptions from "./__fixtures__/subscriptions.json";
@@ -10,6 +11,7 @@ import {
   isCategory,
   isImportResult,
   isMerchantRows,
+  isTransactions,
   isOverview,
   isReviewItems,
   isSubscriptions,
@@ -38,6 +40,7 @@ const cases: [string, unknown, (v: unknown) => boolean][] = [
   ["overview", overview, isOverview],
   ["trends", trends, isTrends],
   ["merchants", merchants, isMerchantRows],
+  ["transactions", transactions, isTransactions],
   ["subscriptions", subscriptions, isSubscriptions],
   ["review", review, isReviewItems],
   ["import", importResult, isImportResult],

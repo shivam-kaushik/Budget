@@ -857,3 +857,16 @@ select {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+.table-scroll {
+  max-height: 560px;
+  overflow: auto;
+}
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.cat-select {
+  min-width: 150px;
+}

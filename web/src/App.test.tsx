@@ -7,6 +7,7 @@ import months from "./api/__fixtures__/months.json";
 import overview from "./api/__fixtures__/overview.json";
 import review from "./api/__fixtures__/review.json";
 import subscriptions from "./api/__fixtures__/subscriptions.json";
+import transactions from "./api/__fixtures__/transactions.json";
 import trends from "./api/__fixtures__/trends.json";
 import App from "./App";
 import { prefersDark, prefersReducedMotion } from "./lib/env";
@@ -48,6 +49,7 @@ const ok = () => {
       return HttpResponse.json(merchants);
     }),
     http.get("*/api/months", () => HttpResponse.json(months)),
+    http.get("*/api/transactions", () => HttpResponse.json(transactions)),
     http.get("*/api/subscriptions", () => {
       calls.subscriptions += 1;
       return HttpResponse.json(subscriptions);
@@ -309,6 +311,37 @@ describe("App", () => {
     await waitFor(() => {
       expect(calls.review).toBe(before + 1);
     });
+  });
+
+  it("lists the month's transactions and edits one category", async () => {
+    let posted: { id: string; category: string } | undefined;
+    server.use(
+      http.post("*/api/transactions/category", async ({ request }) => {
+        posted = (await request.json()) as { id: string; category: string };
+        return HttpResponse.json({ updated: 1 });
+      }),
+      http.get("*/api/transactions", () =>
+        HttpResponse.json(
+          transactions.map((t) => (t.id === posted?.id ? { ...t, category: posted.category } : t)),
+        ),
+      ),
+    );
+    render(<App />);
+    const select = await screen.findByLabelText("Category of ZZQX THING on 2026-08-05");
+    expect(select).toHaveValue("Uncategorized");
+    const before = calls.review;
+    await userEvent.selectOptions(select, "Dining");
+    await waitFor(() => {
+      expect(posted).toEqual({ id: "seed12", category: "Dining" });
+      expect(calls.review).toBe(before + 1); // other panels refetch
+    });
+    expect(screen.getByLabelText("Category of ZZQX THING on 2026-08-05")).toHaveValue("Dining");
+  });
+
+  it("shows a notice when transactions fail to load", async () => {
+    server.use(http.get("*/api/transactions", () => new HttpResponse(null, { status: 500 })));
+    render(<App />);
+    expect(await screen.findByText("Couldn't load transactions.")).toBeInTheDocument();
   });
 
   it("keeps the selected month after an import", async () => {

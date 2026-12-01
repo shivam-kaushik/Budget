@@ -18,6 +18,7 @@ ROUTES = {
     "overview": "/api/overview?month=2026-08",
     "trends": "/api/trends",
     "merchants": "/api/merchants?month=2026-08",
+    "transactions": "/api/transactions?month=2026-08",
     "subscriptions": "/api/subscriptions",
     "review": "/api/review",
 }

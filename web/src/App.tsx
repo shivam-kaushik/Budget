@@ -1,7 +1,7 @@
 import { MotionConfig } from "motion/react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { getMerchants, getMonths, getOverview, getReview, getSubscriptions, getTrends } from "./api/client";
-import type { MerchantRow, Overview as OverviewData, ReviewItem, Subscription, Trends as TrendsData } from "./api/types";
+import { getMerchants, getMonths, getOverview, getReview, getSubscriptions, getTransactions, getTrends } from "./api/client";
+import type { Category as Cat, MerchantRow, Overview as OverviewData, ReviewItem, Subscription, Transaction, Trends as TrendsData } from "./api/types";
 import { CategoryBreakdown } from "./components/CategoryBreakdown";
 import { ImportPanel } from "./components/ImportPanel";
 import { Icon } from "./components/Icon";
@@ -13,6 +13,7 @@ import { Panel } from "./components/Panel";
 import { ReviewQueue } from "./components/ReviewQueue";
 import { Sidebar } from "./components/Sidebar";
 import { Subscriptions } from "./components/Subscriptions";
+import { Transactions } from "./components/Transactions";
 import { Trends } from "./components/Trends";
 import { elevation, motion, radius, space, themes, type, type Category, type ThemeName } from "./design/tokens";
 import { monthLabel } from "./lib/format";
@@ -52,6 +53,7 @@ export default function App() {
   const [review, setReview] = useState<ReviewItem[] | "error">();
   // Keyed by month/category, so rows from a previous selection are never shown under the new caption.
   const [merchants, setMerchants] = useState<{ key: string; rows: MerchantRow[] } | "error">();
+  const [txns, setTxns] = useState<{ month: string; rows: Transaction[] } | "error">();
   // Bumped after a review is applied: refetches everything a recategorisation changes (incl. subscriptions).
   const [version, setVersion] = useState(0);
   // Bumped after an import: the month list itself changes, so it is refetched too.
@@ -112,6 +114,20 @@ export default function App() {
     );
     return t.stop;
   }, [month, selectedCategory, merchantsKey, version]);
+
+  useEffect(() => {
+    if (!month) return;
+    const t = track();
+    getTransactions(month).then(
+      t.guard((rows: Transaction[]) => {
+        setTxns({ month, rows });
+      }),
+      t.guard(() => {
+        setTxns("error");
+      }),
+    );
+    return t.stop;
+  }, [month, version]);
 
   useEffect(() => {
     if (!month) return;
@@ -242,6 +258,25 @@ export default function App() {
           />
         ) : (
           <PanelNotice title="Merchants" text="Loading merchants…" />
+        )}
+      </div>,
+      <div key="transactions" id="transactions" className="cell c-12">
+        {txns === "error" ? (
+          <PanelNotice title="Transactions" text="Couldn't load transactions." />
+        ) : txns?.month === month ? (
+          <Transactions
+            rows={txns.rows}
+            month={month}
+            onChanged={(id: string, category: Cat) => {
+              setTxns({
+                month,
+                rows: txns.rows.map((r) => (r.id === id ? { ...r, category } : r)),
+              });
+              setVersion((v) => v + 1);
+            }}
+          />
+        ) : (
+          <PanelNotice title="Transactions" text="Loading transactions…" />
         )}
       </div>,
       <div key="side" className="cell c-5 stack">

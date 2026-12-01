@@ -243,3 +243,58 @@ def test_post_review_lone_surrogate_422(client: TestClient, seeded_cfg: Config) 
     assert r.status_code == 422
     assert "input" not in r.json()["detail"][0]
     assert not seeded_cfg.rules_path.exists()
+
+
+def test_transactions_for_month_newest_first(client: TestClient) -> None:
+    r = client.get("/api/transactions", params={"month": "2026-08"})
+    assert r.status_code == 200
+    rows = r.json()
+    assert [x["date"] for x in rows] == sorted((x["date"] for x in rows), reverse=True)
+    assert len(rows) == 6
+    assert {
+        "id": "seed12",
+        "date": "2026-08-05",
+        "description": "ZZQX THING",
+        "amount_cents": 1200,
+        "category": "Uncategorized",
+    } in rows
+
+
+def test_transactions_bad_month_422(client: TestClient) -> None:
+    assert (
+        client.get("/api/transactions", params={"month": "2026-13"}).status_code == 422
+    )
+
+
+def test_post_transaction_category_changes_only_that_row(client: TestClient) -> None:
+    r = client.post(
+        "/api/transactions/category", json={"id": "seed12", "category": "Dining"}
+    )
+    assert (r.status_code, r.json()) == (200, {"updated": 1})
+    cats = {
+        x["id"]: x["category"]
+        for x in client.get("/api/transactions", params={"month": "2026-08"}).json()
+    }
+    assert cats["seed12"] == "Dining"
+    assert client.get("/api/review").json() == [{"merchant": "ZZQX THING", "count": 1}]
+
+
+def test_post_transaction_category_can_reset_to_uncategorized(
+    client: TestClient,
+) -> None:
+    body = {"id": "seed07", "category": "Uncategorized"}
+    assert client.post("/api/transactions/category", json=body).status_code == 200
+
+
+def test_post_transaction_category_unknown_id_404(client: TestClient) -> None:
+    r = client.post(
+        "/api/transactions/category", json={"id": "nope", "category": "Dining"}
+    )
+    assert r.status_code == 404
+
+
+def test_post_transaction_category_bad_category_422(client: TestClient) -> None:
+    r = client.post(
+        "/api/transactions/category", json={"id": "seed12", "category": "Nope"}
+    )
+    assert r.status_code == 422
