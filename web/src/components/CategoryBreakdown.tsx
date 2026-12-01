@@ -1,4 +1,5 @@
 import { motion as m } from "motion/react";
+import type { CSSProperties } from "react";
 import type { CategoryDelta } from "../api/types";
 import { palette } from "../design/palette";
 import { motion, type Category, type ThemeName } from "../design/tokens";
@@ -50,7 +51,11 @@ export function CategoryBreakdown({
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.category} className={selected === r.category ? "is-selected" : undefined}>
+          <tr
+            key={r.category}
+            className={selected === r.category ? "is-selected" : undefined}
+            style={{ "--cat": palette[r.category][theme] } as CSSProperties}
+          >
             <th scope="row">
               <button
                 type="button"

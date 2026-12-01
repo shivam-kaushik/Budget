@@ -40,15 +40,15 @@ export interface Theme {
 
 export const themes: Record<ThemeName, Theme> = {
   light: {
-    bg: "#f3f4f7",
+    bg: "#f6f5f1",
     ground: "#ffffff",
-    sidebar: "#ffffff",
+    sidebar: "#f6f5f1",
     surface: "#ffffff",
-    raised: "#f6f7f9",
-    border: "#e3e6ec",
-    text: "#12141a",
-    textMuted: "#586070",
-    accent: "#0b7f5d",
+    raised: "#f1f0eb",
+    border: "#e6e4dd",
+    text: "#101114",
+    textMuted: "#5d5f68",
+    accent: "#c8421e",
     accentInk: "#ffffff",
     focus: "#2f4fb8",
     over: "#b3261e",
@@ -56,15 +56,15 @@ export const themes: Record<ThemeName, Theme> = {
     category: {
       Groceries: "#1f6b33",
       Dining: "#c8439a",
-      Transit: "#6b8a10",
+      Transit: "#5f7a0e",
       "Car/Gas": "#1f55b0",
-      Shopping: "#c85a12",
+      Shopping: "#b8500f",
       Entertainment: "#5a3fc0",
-      Subscriptions: "#a07a00",
+      Subscriptions: "#8f6d00",
       Bills: "#a82830",
       Travel: "#00809e",
       Health: "#8a4818",
-      Transfers: "#7d838c",
+      Transfers: "#6b7079",
       "Card payment": "#4f5560",
       Uncategorized: "#6e6a8a",
     },
@@ -78,8 +78,8 @@ export const themes: Record<ThemeName, Theme> = {
     border: "#252a36",
     text: "#eceef2",
     textMuted: "#9aa2b0",
-    accent: "#5ee6b8",
-    accentInk: "#04231a",
+    accent: "#ff7a59",
+    accentInk: "#1d0a04",
     focus: "#9db8ff",
     over: "#ff8f80",
     under: "#6fd394",
@@ -118,11 +118,11 @@ export const space = {
   7: 48,
   8: 64,
 } as const;
-export const radius = { sm: 6, md: 10, lg: 16, pill: 999 } as const;
+export const radius = { sm: 8, md: 14, lg: 24, pill: 999 } as const;
 export const elevation = {
   light: {
-    1: "0 1px 2px rgba(26, 29, 35, 0.06), 0 1px 1px rgba(26, 29, 35, 0.04)",
-    2: "0 4px 12px rgba(26, 29, 35, 0.08), 0 1px 3px rgba(26, 29, 35, 0.06)",
+    1: "0 2px 6px rgba(40, 32, 20, 0.04), 0 10px 28px rgba(40, 32, 20, 0.06)",
+    2: "0 6px 16px rgba(40, 32, 20, 0.08), 0 18px 40px rgba(40, 32, 20, 0.1)",
   },
   // Dark mode lifts with the `raised` surface plus a hairline border, not shadow.
   dark: {

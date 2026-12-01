@@ -1,3 +1,4 @@
+import { motion as m } from "motion/react";
 import { Icon, type IconName } from "./Icon";
 
 export type Tab = "overview" | "trends" | "transactions" | "recurring" | "review" | "import";
@@ -48,8 +49,15 @@ export function Sidebar({
                   onTab(i.id);
                 }}
               >
+                {tab === i.id && (
+                  <m.span
+                    className="nav-pill"
+                    layoutId="nav-pill"
+                    transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                  />
+                )}
                 <Icon name={i.icon} />
-                <span>{i.label}</span>
+                <span className="nav-label">{i.label}</span>
                 {i.id === "review" && reviewCount > 0 && (
                   <span className="badge" aria-label={`${String(reviewCount)} to review`}>
                     {reviewCount}
