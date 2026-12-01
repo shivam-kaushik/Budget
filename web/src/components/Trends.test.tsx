@@ -67,7 +67,7 @@ describe("Trends", () => {
       "Stacked bars for 4 months, 2026-05 to 2026-08, 4 categories. Highest month: 2026-08, $297.99.",
     );
     // zero-cent segments are not drawn
-    expect(chart.querySelectorAll("rect")).toHaveLength(12);
+    expect(chart.querySelectorAll("rect:not(.hit)")).toHaveLength(12);
     expect(chart.querySelector("rect title")?.textContent).toBe("Groceries, 2026-05: $100.00");
     const legend = screen.getByRole("list", { name: "Legend" });
     expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -114,7 +114,7 @@ describe("Trends", () => {
     render(
       <Trends data={{ months: ["2026-08"], series: [{ category: "Travel", values_cents: [-500] }] }} theme="light" />,
     );
-    expect(screen.getByRole("img").querySelectorAll("rect")).toHaveLength(0);
+    expect(screen.getByRole("img").querySelectorAll("rect:not(.hit)")).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: "Show data table" }));
     expect(screen.getAllByText("-$5.00")).toHaveLength(2);
   });
@@ -126,7 +126,7 @@ describe("Trends", () => {
         theme="light"
       />,
     );
-    expect(screen.getByRole("img").querySelectorAll("rect")).toHaveLength(1);
+    expect(screen.getByRole("img").querySelectorAll("rect:not(.hit)")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Show data table" }));
     expect(screen.getAllByText("$0.00")).toHaveLength(2);
   });
@@ -210,5 +210,54 @@ describe("Trends filters", () => {
     const months = Array.from({ length: 24 }, (_, i) => `${i < 12 ? "2024" : "2025"}-${String((i % 12) + 1).padStart(2, "0")}`);
     render(<Trends data={{ months, series: [{ category: "Dining", values_cents: months.map(() => 100) }] }} theme="light" />);
     expect(screen.getByRole("img").querySelectorAll("text")).toHaveLength(12);
+  });
+});
+
+describe("Trends hover", () => {
+  const column = (container: HTMLElement, month: string) =>
+    container.querySelector<SVGRectElement>(`rect[data-month="${month}"]`) as SVGRectElement;
+
+  it("shows the month's total and each category's amount while hovering", async () => {
+    const { container } = render(<Trends data={data} theme="light" />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    await userEvent.hover(column(container, "2026-08"));
+    const tip = within(screen.getByRole("tooltip"));
+    expect(tip.getByText("August 2026")).toBeInTheDocument();
+    expect(tip.getByText("Total")).toBeInTheDocument();
+    expect(tip.getByText("$297.99")).toBeInTheDocument();
+    expect(tip.getByText("Groceries")).toBeInTheDocument();
+    expect(tip.getByText("$240.00")).toBeInTheDocument();
+    await userEvent.unhover(column(container, "2026-08"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("leaves out categories with nothing in that month", async () => {
+    const { container } = render(<Trends data={data} theme="light" />);
+    await userEvent.hover(column(container, "2026-05"));
+    expect(within(screen.getByRole("tooltip")).queryByText("Dining")).not.toBeInTheDocument();
+  });
+
+  it("tracks the hovered range and picked categories", async () => {
+    const { container } = render(<Trends data={data} theme="light" />);
+    await userEvent.click(screen.getByLabelText("Groceries"));
+    await userEvent.hover(column(container, "2026-08"));
+    const tip = within(screen.getByRole("tooltip"));
+    expect(tip.getAllByText("$240.00")).toHaveLength(2); // the category and the total
+  });
+
+  it("labels each bar with a compact total when there are few months", () => {
+    render(<Trends data={data} theme="light" />);
+    const labels = [...screen.getByRole("img").querySelectorAll("text.bar-total")].map((t) => t.textContent);
+    expect(labels).toEqual(["$116", "$141", "$124", "$298"]); // May..Aug
+  });
+
+  it("uses k for thousands and skips bar labels for long ranges", () => {
+    const big = { months: ["2026-01"], series: [{ category: "Travel" as const, values_cents: [123456] }] };
+    const { unmount } = render(<Trends data={big} theme="light" />);
+    expect(screen.getByRole("img").querySelector("text.bar-total")?.textContent).toBe("$1.2k");
+    unmount();
+    const months = ["2025-12", ...Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`)];
+    render(<Trends data={{ months, series: [{ category: "Dining", values_cents: months.map(() => 100) }] }} theme="light" />);
+    expect(screen.getByRole("img").querySelectorAll("text.bar-total")).toHaveLength(0);
   });
 });

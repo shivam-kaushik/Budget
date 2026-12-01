@@ -24,6 +24,26 @@ describe("CategoryBreakdown", () => {
     expect(within(row("Subscriptions")).getByText("0%")).toBeInTheDocument();
   });
 
+  it("shows each category's share of the month", () => {
+    show();
+    expect(within(row("Groceries")).getByText("82%")).toBeInTheDocument();
+    expect(within(row("Dining")).getByText("10%")).toBeInTheDocument();
+    expect(within(row("Health")).getByText("2%")).toBeInTheDocument();
+  });
+
+  it("shows 0% for a category with no spending this month", () => {
+    render(
+      <CategoryBreakdown
+        rows={[...rows, { category: "Travel", current_cents: 0, baseline_cents: 500, delta_pct: -100 }]}
+        caption="c"
+        onSelect={vi.fn()}
+        theme="light"
+        selected={null}
+      />,
+    );
+    expect(within(row("Travel")).getByText("0%")).toBeInTheDocument();
+  });
+
   it("marks the 3-month average only where there is one", () => {
     const { container } = show();
     const ticks = [...container.querySelectorAll<HTMLElement>(".bar-avg")];

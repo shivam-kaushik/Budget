@@ -1,9 +1,11 @@
 import { Icon, type IconName } from "./Icon";
 
-const ITEMS: { id: string; label: string; icon: IconName; needsData: boolean }[] = [
+export type Tab = "overview" | "trends" | "transactions" | "recurring" | "review" | "import";
+
+const ITEMS: { id: Tab; label: string; icon: IconName; needsData: boolean }[] = [
   { id: "overview", label: "Overview", icon: "overview", needsData: true },
-  { id: "spending", label: "Spending", icon: "spending", needsData: true },
   { id: "trends", label: "Trends", icon: "trends", needsData: true },
+  { id: "transactions", label: "Transactions", icon: "spending", needsData: true },
   { id: "recurring", label: "Recurring", icon: "recurring", needsData: true },
   { id: "review", label: "Review", icon: "review", needsData: true },
   { id: "import", label: "Import", icon: "import", needsData: false },
@@ -18,7 +20,17 @@ function Mark() {
   );
 }
 
-export function Sidebar({ hasData, reviewCount }: { hasData: boolean; reviewCount: number }) {
+export function Sidebar({
+  hasData,
+  reviewCount,
+  tab,
+  onTab,
+}: {
+  hasData: boolean;
+  reviewCount: number;
+  tab: Tab;
+  onTab: (t: Tab) => void;
+}) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -29,7 +41,13 @@ export function Sidebar({ hasData, reviewCount }: { hasData: boolean; reviewCoun
         <ul>
           {ITEMS.filter((i) => hasData || !i.needsData).map((i) => (
             <li key={i.id}>
-              <a href={`#${i.id}`}>
+              <button
+                type="button"
+                aria-current={tab === i.id ? "page" : undefined}
+                onClick={() => {
+                  onTab(i.id);
+                }}
+              >
                 <Icon name={i.icon} />
                 <span>{i.label}</span>
                 {i.id === "review" && reviewCount > 0 && (
@@ -37,7 +55,7 @@ export function Sidebar({ hasData, reviewCount }: { hasData: boolean; reviewCoun
                     {reviewCount}
                   </span>
                 )}
-              </a>
+              </button>
             </li>
           ))}
         </ul>

@@ -4,6 +4,7 @@ import type { Category, Trends as TrendsData } from "../api/types";
 import type { ThemeName } from "../design/tokens";
 import { fmtCents } from "../lib/money";
 import { palette } from "../design/palette";
+import { monthLabel } from "../lib/format";
 import { Panel } from "./Panel";
 
 export interface Segment {
@@ -24,9 +25,13 @@ export interface Bar {
 const W = 480;
 const H = 220;
 const LABEL_BAND = 24;
+const TOP_BAND = 16; // room above the tallest bar for its total
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "2026-07" -> "Jul 26"; the scrubber and the table keep the full month.
 const shortMonth = (m: string) => `${MON[Number(m.slice(5, 7)) - 1] as string} ${m.slice(2, 4)}`;
+/** "$298", "$1.2k": short enough to sit above a bar. */
+const compact = (cents: number) =>
+  cents >= 100_000 ? `$${(cents / 100_000).toFixed(1)}k` : `$${String(Math.round(cents / 100))}`;
 const clamp = (v: number) => Math.max(0, v);
 /** A series' cents for month index `i`; a short series counts as 0. */
 const at = (s: TrendsData["series"][number], i: number) => s.values_cents[i] ?? 0;
@@ -69,10 +74,14 @@ export function rangeStart(months: string[], range: Range): number {
   return Math.max(0, months.length - BACK[range]);
 }
 
+/** Drawn height of a bar: its segments all sit under `total`. */
+const heightOf = (b: Bar) => b.segments.reduce((a, s) => a + s.height, 0);
+
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeName }) {
   const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("all");
   // Empty means every category; otherwise only the picked ones.
   const [picked, setPicked] = useState<Category[]>([]);
@@ -101,6 +110,19 @@ export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeNam
   const top = raw.reduce((a, b) => (b.total > a.total ? b : a));
   const sum = raw.reduce((a, r) => a + r.total, 0);
   const every = Math.ceil(data.months.length / 12);
+  const hovered = hover === null ? -1 : data.months.indexOf(hover);
+  const tip =
+    hovered < 0
+      ? null
+      : {
+          month: data.months[hovered] as string,
+          total: (raw[hovered] as { total: number }).total,
+          left: ((bars[hovered] as Bar).x + (bars[hovered] as Bar).width / 2) / W,
+          rows: data.series
+            .map((s) => ({ category: s.category, cents: at(s, hovered) }))
+            .filter((r) => r.cents !== 0)
+            .sort((a, b) => b.cents - a.cents),
+        };
   const title = "Monthly spending by category";
   const desc =
     `Stacked bars for ${plural(data.months.length, "month", "months")}, ` +
@@ -154,15 +176,17 @@ export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeNam
           </li>
         ))}
       </ul>
+      <div className="chart-wrap">
       <svg
         className="trends-chart"
         role="img"
-        viewBox={`0 0 ${String(W)} ${String(H + LABEL_BAND)}`}
+        viewBox={`0 0 ${String(W)} ${String(TOP_BAND + H + LABEL_BAND)}`}
         aria-labelledby={`${id}-t`}
         aria-describedby={`${id}-d`}
       >
         <title id={`${id}-t`}>{title}</title>
         <desc id={`${id}-d`}>{desc}</desc>
+        <g transform={`translate(0 ${String(TOP_BAND)})`}>
         <line className="baseline" x1={0} x2={W} y1={H} y2={H} />
         {bars.map((b, i) => (
           <g key={b.month}>
@@ -180,6 +204,26 @@ export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeNam
                   <title>{`${s.category}, ${b.month}: ${fmtCents(s.cents)}`}</title>
                 </rect>
               ))}
+            {every === 1 && b.total > 0 && (
+              <text className="bar-total" x={b.x + b.width / 2} y={H - heightOf(b) - 4} textAnchor="middle">
+                {compact(b.total)}
+              </text>
+            )}
+            <rect
+              className="hit"
+              data-month={b.month}
+              x={b.x - 4}
+              y={0}
+              width={b.width + 8}
+              height={H}
+              fill="transparent"
+              onMouseEnter={() => {
+                setHover(b.month);
+              }}
+              onMouseLeave={() => {
+                setHover(null);
+              }}
+            />
             {i % every === 0 && (
               <text className="axis-label" x={b.x + b.width / 2} y={H + 16} textAnchor="middle">
                 {shortMonth(b.month)}
@@ -187,7 +231,31 @@ export function Trends({ data: all, theme }: { data: TrendsData; theme: ThemeNam
             )}
           </g>
         ))}
+        </g>
       </svg>
+      {tip && (
+        <div
+          className="chart-tip"
+          role="tooltip"
+          style={{ left: `${String(Math.min(82, Math.max(18, tip.left * 100)))}%` }}
+        >
+          <p className="chart-tip-month">{monthLabel(tip.month)}</p>
+          <p className="chart-tip-row chart-tip-total">
+            <span>Total</span>
+            <span>{fmtCents(tip.total)}</span>
+          </p>
+          {tip.rows.map((r) => (
+            <p key={r.category} className="chart-tip-row">
+              <span>
+                <span className="swatch" aria-hidden="true" style={{ background: palette[r.category][theme] }} />
+                {r.category}
+              </span>
+              <span>{fmtCents(r.cents)}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      </div>
       <button
         type="button"
         className="btn"

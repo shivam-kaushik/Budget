@@ -81,6 +81,9 @@ afterAll(() => {
   server.close();
 });
 
+const openTab = (name: string) =>
+  userEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name: new RegExp(`^${name}`) }));
+
 describe("App", () => {
   it('renders the sidebar, a main landmark and the "Budget" heading while loading', () => {
     render(<App />);
@@ -96,11 +99,14 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "August 2026" })).toBeInTheDocument();
     expect(await screen.findByText("$297.99")).toBeInTheDocument();
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
-    expect(nav.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual([
-      "#overview", "#spending", "#trends", "#recurring", "#review", "#import",
+    expect(nav.getAllByRole("button").map((b) => b.textContent.replace(/\d+$/, ""))).toEqual([
+      "Overview", "Trends", "Transactions", "Recurring", "Review", "Import",
     ]); // prettier-ignore
+    expect(nav.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
     expect(await nav.findByLabelText(/to review/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Import statements" })).toHaveAttribute("href", "#import");
+    await userEvent.click(screen.getByRole("button", { name: "Import statements" }));
+    expect(screen.getByLabelText("Choose statement files")).toBeInTheDocument();
+    expect(nav.getByRole("button", { name: "Import" })).toHaveAttribute("aria-current", "page");
   });
 
   it("follows the system dark and reduced-motion preferences", async () => {
@@ -180,10 +186,22 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByText("Biggest driver: LOBLAWS (1 charges, $200.00).")).toBeInTheDocument();
     expect(screen.getByTestId("vs-average")).toHaveTextContent("up 135% vs average");
-    expect(screen.getByRole("img", { name: "Monthly spending by category" })).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "Recurring charges" })).toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Category for ZZQX THING" })).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeInTheDocument();
+    // The month analysis: where the money went, how much, and each category's share.
+    expect(screen.getByText("Where the money went")).toBeInTheDocument();
+    expect(screen.getByText("$297.99 spent in August 2026 across 4 categories.")).toBeInTheDocument();
+    expect(screen.getByText("Most went to Groceries: $240.00 (81%).")).toBeInTheDocument();
+    // Other sections live on their own tabs.
+    expect(screen.queryByRole("img", { name: "Monthly spending by category" })).not.toBeInTheDocument();
+    await openTab("Trends");
+    expect(screen.getByRole("img", { name: "Monthly spending by category" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Merchants, all categories, 2026-08" })).not.toBeInTheDocument();
+    await openTab("Recurring");
+    expect(screen.getByRole("table", { name: "Recurring charges" })).toBeInTheDocument();
+    await openTab("Review");
+    expect(await screen.findByRole("combobox", { name: "Category for ZZQX THING" })).toBeInTheDocument();
+    await openTab("Transactions");
+    expect(await screen.findByRole("table", { name: "Transactions, 2026-08" })).toBeInTheDocument();
   });
 
   it("filters merchants by the selected category and shows all again", async () => {
@@ -200,8 +218,9 @@ describe("App", () => {
 
   it("refetches review, overview, trends and merchants after a review is applied", async () => {
     render(<App />);
-    const select = await screen.findByRole("combobox", { name: "Category for ZZQX THING" });
     await screen.findByText("$297.99");
+    await openTab("Review");
+    const select = await screen.findByRole("combobox", { name: "Category for ZZQX THING" });
     expect([calls.review, calls.trends, overviewMonths.length, merchantQueries.length]).toEqual([1, 1, 1, 1]);
     expect(calls.subscriptions).toBe(1);
     await userEvent.selectOptions(select, "Shopping");
@@ -222,16 +241,18 @@ describe("App", () => {
       http.get("*/api/subscriptions", boom),
     );
     render(<App />);
-    for (const text of [
-      "Couldn't load merchants.",
-      "Couldn't load trends.",
-      "Couldn't load the review queue.",
-      "Couldn't load subscriptions.",
-    ])
-      expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load merchants.")).toBeInTheDocument();
     expect(screen.getByText("$297.99")).toBeInTheDocument();
     expect(screen.getByText("Biggest driver: LOBLAWS (1 charges, $200.00).")).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load data.")).not.toBeInTheDocument();
+    for (const [tab, text] of [
+      ["Trends", "Couldn't load trends."],
+      ["Review", "Couldn't load the review queue."],
+      ["Recurring", "Couldn't load subscriptions."],
+    ] as const) {
+      await openTab(tab);
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    }
   });
 
   it("clears a panel error when a later fetch succeeds", async () => {
@@ -302,6 +323,7 @@ describe("App", () => {
     );
     render(<App />);
     await screen.findByRole("table", { name: "Merchants, all categories, 2026-08" });
+    await openTab("Import");
     const before = calls.review;
     await userEvent.upload(
       screen.getByLabelText("Choose statement files"),
@@ -327,6 +349,8 @@ describe("App", () => {
       ),
     );
     render(<App />);
+    await screen.findByText("$297.99");
+    await openTab("Transactions");
     const select = await screen.findByLabelText("Category of ZZQX THING on 2026-08-05");
     expect(select).toHaveValue("Uncategorized");
     const before = calls.review;
@@ -341,6 +365,8 @@ describe("App", () => {
   it("shows a notice when transactions fail to load", async () => {
     server.use(http.get("*/api/transactions", () => new HttpResponse(null, { status: 500 })));
     render(<App />);
+    await screen.findByText("$297.99");
+    await openTab("Transactions");
     expect(await screen.findByText("Couldn't load transactions.")).toBeInTheDocument();
   });
 
@@ -356,6 +382,7 @@ describe("App", () => {
     render(<App />);
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Select month" }), "2026-07");
     await screen.findByRole("table", { name: "Merchants, all categories, 2026-07" });
+    await openTab("Import");
     await userEvent.upload(
       screen.getByLabelText("Choose statement files"),
       new File(["%PDF-1.4"], "s.pdf"),

@@ -4,6 +4,7 @@ import { palette } from "../design/palette";
 import { motion, type Category, type ThemeName } from "../design/tokens";
 import { fmtCents } from "../lib/money";
 import { Icon } from "./Icon";
+import { sharePct, totalOf } from "./MonthSummary";
 
 // Direction is carried by an arrow and a signed number, never by colour alone (DESIGN §2.1).
 function Delta({ pct }: { pct: number | null }) {
@@ -33,6 +34,7 @@ export function CategoryBreakdown({
   selected: Category | null;
 }) {
   const max = Math.max(1, ...rows.flatMap((r) => [r.current_cents, r.baseline_cents]));
+  const total = totalOf(rows);
   const grow = { duration: motion.barMs / 1000, ease: motion.panelEasing };
   return (
     <table className="breakdown">
@@ -42,6 +44,7 @@ export function CategoryBreakdown({
           <th scope="col">Category</th>
           <th scope="col">Bar</th>
           <th scope="col">Amount</th>
+          <th scope="col">Share</th>
           <th scope="col">vs average</th>
         </tr>
       </thead>
@@ -76,6 +79,7 @@ export function CategoryBreakdown({
               </div>
             </td>
             <td className="money">{fmtCents(r.current_cents)}</td>
+            <td className="share">{`${String(r.current_cents > 0 ? sharePct(r.current_cents, total) : 0)}%`}</td>
             <td className="delta-cell">
               <Delta pct={r.delta_pct} />
             </td>

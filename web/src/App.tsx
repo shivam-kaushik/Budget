@@ -11,7 +11,8 @@ import { MonthScrubber } from "./components/MonthScrubber";
 import { Overview } from "./components/Overview";
 import { Panel } from "./components/Panel";
 import { ReviewQueue } from "./components/ReviewQueue";
-import { Sidebar } from "./components/Sidebar";
+import { MonthSummary } from "./components/MonthSummary";
+import { Sidebar, type Tab } from "./components/Sidebar";
 import { Subscriptions } from "./components/Subscriptions";
 import { Transactions } from "./components/Transactions";
 import { Trends } from "./components/Trends";
@@ -34,6 +35,15 @@ function track() {
       },
   };
 }
+
+const TAB_TITLE: Record<Tab, string> = {
+  overview: "Where this month's money went",
+  trends: "Spending over time",
+  transactions: "Every transaction, with its category",
+  recurring: "Recurring charges",
+  review: "Merchants waiting for a category",
+  import: "Add statements",
+};
 
 const PanelNotice = ({ title, text }: { title: string; text: string }) => (
   <Panel title={title}>
@@ -58,6 +68,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   // Bumped after an import: the month list itself changes, so it is refetched too.
   const [imports, setImports] = useState(0);
+  const [tab, setTab] = useState<Tab>("overview");
   const [failed, setFailed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const fail = () => {
@@ -148,9 +159,11 @@ export default function App() {
   const reviewCount = Array.isArray(review) ? review.length : 0;
 
   const importCell = (
-    <div key="import" id="import" className={hasData ? "cell c-4" : "cell c-12"}>
+    <div key="import" id="import" className="cell c-12">
       <ImportPanel
         onImported={() => {
+          // Stay where the results are shown, also when the first import swaps the empty state for data.
+          setTab("import");
           setImports((n) => n + 1);
           setVersion((v) => v + 1);
         }}
@@ -220,90 +233,102 @@ export default function App() {
         <MonthScrubber months={months} value={month} onChange={setMonth} />
       </div>
     );
-    cells.push(
-      <div key="hero" id="overview" className="cell c-8">
-        <Overview data={overview} theme={theme} />
-      </div>,
-      importCell,
-      <div key="spending" id="spending" className="cell c-7">
-        <Panel title="Spending by category" swapKey={overview.month}>
-          <p className="panel-sub">The tick on each bar is your 3-month average.</p>
-          <CategoryBreakdown
-            rows={overview.by_category}
-            caption={`Spending by category, ${monthLabel(overview.month)}`}
-            onSelect={setSelectedCategory}
-            theme={theme}
-            selected={selectedCategory}
-          />
-        </Panel>
-      </div>,
-      <div key="trends" id="trends" className="cell c-12">
-        {trends === "error" ? (
-          <PanelNotice title="Trends" text="Couldn't load trends." />
-        ) : (
-          trends && <Trends data={trends} theme={theme} />
-        )}
-      </div>,
-      <div key="merchants" className="cell c-7">
-        {merchants === "error" ? (
-          <PanelNotice title="Merchants" text="Couldn't load merchants." />
-        ) : merchants?.key === merchantsKey ? (
-          <Merchants
-            rows={merchants.rows}
-            month={month}
-            category={selectedCategory}
-            onShowAll={() => {
-              setSelectedCategory(null);
-            }}
-          />
-        ) : (
-          <PanelNotice title="Merchants" text="Loading merchants…" />
-        )}
-      </div>,
-      <div key="transactions" id="transactions" className="cell c-12">
-        {txns === "error" ? (
-          <PanelNotice title="Transactions" text="Couldn't load transactions." />
-        ) : txns?.month === month ? (
-          <Transactions
-            rows={txns.rows}
-            month={month}
-            onChanged={(id: string, category: Cat) => {
-              setTxns({
-                month,
-                rows: txns.rows.map((r) => (r.id === id ? { ...r, category } : r)),
-              });
-              setVersion((v) => v + 1);
-            }}
-          />
-        ) : (
-          <PanelNotice title="Transactions" text="Loading transactions…" />
-        )}
-      </div>,
-      <div key="side" className="cell c-5 stack">
-        <Insights items={overview.insights} swapKey={overview.month} />
-        <div id="recurring">
+    const panels: Record<Tab, ReactNode[]> = {
+      overview: [
+        <div key="hero" id="overview" className="cell c-8">
+          <Overview data={overview} theme={theme} />
+        </div>,
+        <div key="insights" className="cell c-4">
+          <Insights items={overview.insights} swapKey={overview.month} />
+        </div>,
+        <div key="spending" id="spending" className="cell c-7">
+          <Panel title="Where the money went" swapKey={overview.month}>
+            <MonthSummary rows={overview.by_category} month={overview.month} />
+            <p className="panel-sub">The tick on each bar is your 3-month average. Pick a category to see its merchants.</p>
+            <CategoryBreakdown
+              rows={overview.by_category}
+              caption={`Spending by category, ${monthLabel(overview.month)}`}
+              onSelect={setSelectedCategory}
+              theme={theme}
+              selected={selectedCategory}
+            />
+          </Panel>
+        </div>,
+        <div key="merchants" className="cell c-5">
+          {merchants === "error" ? (
+            <PanelNotice title="Merchants" text="Couldn't load merchants." />
+          ) : merchants?.key === merchantsKey ? (
+            <Merchants
+              rows={merchants.rows}
+              month={month}
+              category={selectedCategory}
+              onShowAll={() => {
+                setSelectedCategory(null);
+              }}
+            />
+          ) : (
+            <PanelNotice title="Merchants" text="Loading merchants…" />
+          )}
+        </div>,
+      ],
+      trends: [
+        <div key="trends" id="trends" className="cell c-12">
+          {trends === "error" ? (
+            <PanelNotice title="Trends" text="Couldn't load trends." />
+          ) : (
+            trends && <Trends data={trends} theme={theme} />
+          )}
+        </div>,
+      ],
+      transactions: [
+        <div key="transactions" id="transactions" className="cell c-12">
+          {txns === "error" ? (
+            <PanelNotice title="Transactions" text="Couldn't load transactions." />
+          ) : txns?.month === month ? (
+            <Transactions
+              rows={txns.rows}
+              month={month}
+              onChanged={(id: string, category: Cat) => {
+                setTxns({
+                  month,
+                  rows: txns.rows.map((r) => (r.id === id ? { ...r, category } : r)),
+                });
+                setVersion((v) => v + 1);
+              }}
+            />
+          ) : (
+            <PanelNotice title="Transactions" text="Loading transactions…" />
+          )}
+        </div>,
+      ],
+      recurring: [
+        <div key="recurring" id="recurring" className="cell c-12">
           {subs === "error" ? (
             <PanelNotice title="Subscriptions" text="Couldn't load subscriptions." />
           ) : (
             subs && <Subscriptions rows={subs} />
           )}
-        </div>
-      </div>,
-      <div key="review" id="review" className="cell c-12">
-        {review === "error" ? (
-          <PanelNotice title="Review" text="Couldn't load the review queue." />
-        ) : (
-          review && (
-            <ReviewQueue
-              items={review}
-              onApplied={() => {
-                setVersion((v) => v + 1);
-              }}
-            />
-          )
-        )}
-      </div>,
-    );
+        </div>,
+      ],
+      review: [
+        <div key="review" id="review" className="cell c-12">
+          {review === "error" ? (
+            <PanelNotice title="Review" text="Couldn't load the review queue." />
+          ) : (
+            review && (
+              <ReviewQueue
+                items={review}
+                onApplied={() => {
+                  setVersion((v) => v + 1);
+                }}
+              />
+            )
+          )}
+        </div>,
+      ],
+      import: [importCell],
+    };
+    cells.push(...panels[tab]);
   }
 
   return (
@@ -316,12 +341,12 @@ export default function App() {
       }}
     >
       <div className="shell" style={vars}>
-        <Sidebar hasData={hasData} reviewCount={reviewCount} />
+        <Sidebar hasData={hasData} reviewCount={reviewCount} tab={hasData ? tab : "import"} onTab={setTab} />
         <main className="main">
           <header className="topbar">
             <div>
               <h1>{hasData ? monthLabel(month) : "Budget"}</h1>
-              <p className="sub">{hasData ? "Spending overview" : "Private, local spending tracker"}</p>
+              <p className="sub">{hasData ? TAB_TITLE[tab] : "Private, local spending tracker"}</p>
             </div>
             {hasData && (
               <div className="actions">
@@ -340,10 +365,16 @@ export default function App() {
                     ))}
                   </select>
                 </label>
-                <a className="btn btn-primary" href="#import">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setTab("import");
+                  }}
+                >
                   <Icon name="import" size={16} />
                   Import statements
-                </a>
+                </button>
               </div>
             )}
           </header>
