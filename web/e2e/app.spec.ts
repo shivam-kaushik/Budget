@@ -7,7 +7,7 @@ test.describe.configure({ mode: "serial" });
 
 async function ready(page: Page) {
   await page.goto("/");
-  await expect(page.getByText("Spent in August 2026")).toBeVisible();
+  await expect(page.getByText("Spent in August 2026", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Merchants, all categories, 2026-08" })).toBeVisible();
 }
 
@@ -19,7 +19,7 @@ test("each tab shows only its own panel", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Monthly spending by category" })).toHaveCount(0);
   await openTab(page, "Trends");
   await expect(page.getByRole("img", { name: "Monthly spending by category" })).toBeVisible();
-  await expect(page.getByText("Spent in August 2026")).toHaveCount(0);
+  await expect(page.getByText("Spent in August 2026", { exact: true })).toHaveCount(0);
   await openTab(page, "Transactions");
   await expect(page.getByRole("table", { name: "Transactions, 2026-08" })).toBeVisible();
   await openTab(page, "Recurring");
@@ -43,7 +43,7 @@ test("loads overview for latest month", async ({ page }) => {
 test("scrubbing months updates total", async ({ page }) => {
   await ready(page);
   await page.getByRole("slider", { name: "Month" }).press("ArrowLeft");
-  await expect(page.getByText("Spent in July 2026")).toBeVisible();
+  await expect(page.getByText("Spent in July 2026", { exact: true })).toBeVisible();
   await expect(page.locator(".hero-value")).toHaveText("$123.99");
   await page.getByText("2026-06", { exact: true }).click();
   await expect(page.locator(".hero-value")).toHaveText("$140.99");
@@ -89,7 +89,7 @@ test("no external requests", async ({ page }) => {
   page.on("request", (r) => urls.push(r.url()));
   await ready(page);
   await page.getByRole("slider", { name: "Month" }).press("ArrowLeft");
-  await expect(page.getByText("Spent in July 2026")).toBeVisible();
+  await expect(page.getByText("Spent in July 2026", { exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(urls.length).toBeGreaterThan(0);
   expect(urls.filter((u) => !u.startsWith(ORIGIN))).toEqual([]);
